@@ -1,4 +1,4 @@
-local VERSION = "0.8.5"
+local VERSION = "0.8.6"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -1539,17 +1539,28 @@ return function(mod, opts)
         -- REQUESTS 860 / 898: indexed entries go back in ascending FULL-frame index per container (see
         -- containerKey), each at its index minus the entries of that container still hidden ahead of it;
         -- that reproduces the original order however many loads hid them. Others keep sequence order.
-        local function indexOf(entry)
+        -- REQUESTS 1128: the key is TOTAL (a strict weak order). 0.8.5 compared index only when both
+        -- entries had one and fell back to sequence otherwise, which cycles (party2/seq1 < daycare/seq2
+        -- < party1/seq3 < party2), and it compared indices across different containers. Now: indexed
+        -- entries first, grouped by container key, then index, then sequence, then list position.
+        local decorated = {}
+        for position, entry in ipairs(guardian.missing) do
             local source = type(entry) == "table" and entry.source
-            return containerKey(source) and tonumber(source.index) or nil
+            local key = containerKey(source)
+            local index = key and tonumber(source.index) or nil
+            local sequence = type(entry) == "table" and tonumber(entry.sequence) or 0
+            decorated[position] = { entry = entry, indexed = index and 0 or 1,
+                key = index and key or "", index = index or 0, sequence = sequence or 0,
+                position = position }
         end
-        table.sort(guardian.missing, function(left, right)
-            local li, ri = indexOf(left), indexOf(right)
-            if li and ri and li ~= ri then return li < ri end
-            local leftSequence = type(left) == "table" and left.sequence or 0
-            local rightSequence = type(right) == "table" and right.sequence or 0
-            return (tonumber(leftSequence) or 0) < (tonumber(rightSequence) or 0)
+        table.sort(decorated, function(left, right)
+            if left.indexed ~= right.indexed then return left.indexed < right.indexed end
+            if left.key ~= right.key then return left.key < right.key end
+            if left.index ~= right.index then return left.index < right.index end
+            if left.sequence ~= right.sequence then return left.sequence < right.sequence end
+            return left.position < right.position
         end)
+        for position, row in ipairs(decorated) do guardian.missing[position] = row.entry end
         local heldAhead = {}   -- container key -> count of its entries kept hidden so far
         for _, entry in ipairs(guardian.missing) do
             local mon = type(entry) == "table" and entry.mon

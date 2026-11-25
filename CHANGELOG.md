@@ -1,3 +1,14 @@
+## [0.8.6] — 2026-11-25
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.8.5 below, plus:
+
+### Fixed
+
+- **Pokemon waiting in safe storage come back reliably.** With some mix of party, Day-Care and PC
+  Pokemon waiting at once, the order they were put back in could come out wrong, or the restore
+  could stop with an error. They now always return in their original places, party and boxes
+  first.
+
 ## [0.8.5] — 2026-11-17
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.8.4 below, plus:

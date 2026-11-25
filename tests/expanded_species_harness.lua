@@ -1343,6 +1343,40 @@ do
     framework.exports.guardSave(s)
     expectEqual(orderOf(s.party), "A,B,D", "separate loads: party order restored (was B,A,D)")
     expectEqual(orderOf(s.boxes[1]), "x,a,y,b", "separate loads: box order restored")
+    -- REQUESTS 1128: the restore sort must be a total order. 0.8.5's comparator cycled on
+    -- party slot 2 (seq 1) < Day-Care (seq 2) < party slot 1 (seq 3) < party slot 2, and a cycle
+    -- misorders only for some input orders, so every order of the three entries is tried.
+    local perms = { {1,2,3}, {1,3,2}, {2,1,3}, {2,3,1}, {3,1,2}, {3,2,1} }
+    for _, perm in ipairs(perms) do
+        local label = "1128 order " .. table.concat(perm, "")
+        s = freshSave()
+        s.dayCare = { man = { mon = { species = "TEST_PACK_ALPHA", level = 7, tag = "M" } } }
+        game.save = s
+        pokemon.TEST_PACK_ALPHA, pokemon.TEST_PACK_BETA = nil, nil
+        framework.exports.guardSave(s)
+        local guardian
+        for _, bucket in pairs(s.modData) do
+            if type(bucket) == "table" and type(bucket.saveGuardian) == "table" then guardian = bucket.saveGuardian end
+        end
+        expect(guardian ~= nil, label .. ": guardian bucket found")
+        local cycled, others = {}, {}
+        for _, entry in ipairs(guardian.missing) do
+            local src = entry.source or {}
+            if src.kind == "party" and tonumber(src.index) == 1 then entry.sequence = 3; cycled[1] = entry
+            elseif src.kind == "dayCare" then entry.sequence = 2; cycled[2] = entry
+            elseif src.kind == "party" and tonumber(src.index) == 2 then entry.sequence = 1; cycled[3] = entry
+            else others[#others + 1] = entry end
+        end
+        expect(cycled[1] and cycled[2] and cycled[3], label .. ": party 1, party 2 and Day-Care entries hidden")
+        guardian.missing = { cycled[perm[1]], cycled[perm[2]], cycled[perm[3]] }
+        for _, entry in ipairs(others) do guardian.missing[#guardian.missing + 1] = entry end
+        pokemon.TEST_PACK_ALPHA, pokemon.TEST_PACK_BETA = alphaDef, betaDef
+        local ok, err = pcall(framework.exports.guardSave, s)
+        expect(ok, label .. ": restore does not raise: " .. tostring(err))
+        expectEqual(orderOf(s.party), "A,B,D", label .. ": party order restored with a Day-Care entry waiting")
+        expectEqual(orderOf(s.boxes[1]), "x,a,y,b", label .. ": box order restored alongside")
+        expectEqual(s.dayCare.man.mon and s.dayCare.man.mon.tag, "M", label .. ": Day-Care mon back in the Day-Care")
+    end
     expectEqual(framework.exports.missingCount(), 0, "restore-order cases leave nothing hidden")
 
     -- REQUESTS 860 item 2: the guardian listens at a low priority, after other mods' restores
