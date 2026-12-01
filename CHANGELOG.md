@@ -1,3 +1,15 @@
+## [0.8.8] — 2026-12-01
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.8.7 below, plus:
+
+### Fixed
+
+- **A gift Pokemon sent to the PC no longer crashes the game on Crystal, Gold or Silver.** When
+  your party was full and a mod gave you one of its added Pokemon, the game could stop with an
+  error if you had a PC box you had never opened, and a player using Box 13 or 14 was moved back
+  to Box 12. The gift now goes into your current box (or the next box with room), healed like a
+  Pokemon you deposit, and your current box stays where you left it.
+
 ## [0.8.7] — 2026-11-30
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.8.6 below, plus:

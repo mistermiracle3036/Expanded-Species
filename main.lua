@@ -1,4 +1,4 @@
-local VERSION = "0.8.7"
+local VERSION = "0.8.8"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -2395,12 +2395,35 @@ return function(mod, opts)
         if allowBox == false then
             return { ok = false, error = "party is full", mon = mon }
         end
-        local Boxes = require("src.pokemon.Boxes")
-        local box = Boxes.deposit(save, mon)
-        if not box then
-            return { ok = false, error = "party and all boxes are full", mon = mon }
+        if not isGen2() then
+            local Boxes = require("src.pokemon.Boxes")
+            local box = Boxes.deposit(save, mon)
+            if not box then
+                return { ok = false, error = "party and all boxes are full", mon = mon }
+            end
+            return { ok = true, destination = "box", box = box, mon = mon }
         end
-        return { ok = true, destination = "box", box = box, mon = mon }
+        -- REQUESTS 1354 (Gemini, finding 2): Gen 2 must not go through Gen 1's src.pokemon.Boxes. Its
+        -- ensure() leaves a Gen 2 save's sparse boxes table alone (Save.newGame makes boxes = {} and
+        -- gen2 Boxes.box creates each box on first use), so #boxes[i] crashed on any unopened box, and
+        -- it clamped currentBox 13/14 down to 12. The Gen 2 module creates a box on demand and never
+        -- moves currentBox; enterBox is SendMonIntoBox's PP refill and HP rule (BugContest.lua:752-755
+        -- boxes a gift the same way). Current box first, then the others in order, as before.
+        local Boxes = requireGen2("src.core.gen2.Boxes")
+        local count = tonumber(Boxes.NUM_BOXES) or GEN2_NUM_BOXES
+        local perBox = tonumber(Boxes.MONS_PER_BOX) or MONS_PER_BOX
+        local current = math.floor(tonumber(save.currentBox) or 1)
+        if current < 1 or current > count then current = 1 end
+        local data = liveGame() and liveGame().data
+        for off = 0, count - 1 do
+            local index = ((current - 1 + off) % count) + 1
+            local box = Boxes.box(save, index)
+            if #box < perBox then
+                box[#box + 1] = Boxes.enterBox(mon, data)
+                return { ok = true, destination = "box", box = index, mon = mon }
+            end
+        end
+        return { ok = false, error = "party and all boxes are full", mon = mon }
     end
 
     local function givePokemon(speciesId, level, opts)
