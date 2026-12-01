@@ -1,3 +1,15 @@
+## [0.8.7] — 2026-11-30
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.8.6 below, plus:
+
+### Fixed
+
+- **Pokemon that two mods both add now appear when both mods are installed.** When a second mod
+  carried the same added Pokemon (Ralts, Piplup, Starly and others shared by Johto Quest Pack and
+  Indigo Plateau Conference), the game compared it against a copy it had already numbered, saw a
+  difference that was only the game's own bookkeeping, and refused it. The comparison now ignores
+  what the game fills in itself, so the shared Pokemon load.
+
 ## [0.8.6] — 2026-11-25
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.8.5 below, plus:

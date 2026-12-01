@@ -1,4 +1,4 @@
-local VERSION = "0.8.6"
+local VERSION = "0.8.7"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -910,19 +910,37 @@ local function pathLike(value)
         or value:match("%.%a%a%a?%a?$") ~= nil)
 end
 
--- Same species data, ignoring provider-local paths and the provenance
--- stamp: two providers of one catalog entry produce records that differ
--- only there.
-local function sameSpeciesData(a, b, key)
+-- Top-level keys the ENGINE writes into a stored species record, never the
+-- provider. Gen 2's registry normaliser (engine v0.4.8 src/mods/Schemas.lua,
+-- the Gen 2 index pass, ~lines 907-928) stamps `index` on a new species and
+-- sets `eggMoves = {}` when the definition has none. The first carrier's
+-- STORED record carries them; the next carrier's fresh definition does not,
+-- so comparing them refused every shared species on the phone (PIPLUP 296 vs
+-- nil, STARLY 310 vs nil: phone-exact boot, 2026-11-30, 0.8.7).
+local ENGINE_STAMPED = { index = true }
+
+local function emptyOrNil(v)
+    return v == nil or (type(v) == "table" and next(v) == nil)
+end
+
+-- Same species data, ignoring provider-local paths, the provenance stamp
+-- and engine-stamped keys: two providers of one catalog entry produce
+-- records that differ only there.
+local function sameSpeciesData(a, b, key, depth)
+    depth = depth or 0
     if key == "provider" or key == "api" then return true end
+    if depth == 1 then
+        if ENGINE_STAMPED[key] then return true end
+        if key == "eggMoves" and emptyOrNil(a) and emptyOrNil(b) then return true end
+    end
     if pathLike(a) and pathLike(b) then return true end
     if type(a) ~= type(b) then return false end
     if type(a) ~= "table" then return a == b end
     for k, v in pairs(a) do
-        if not sameSpeciesData(v, b[k], k) then return false end
+        if not sameSpeciesData(v, b[k], k, depth + 1) then return false end
     end
     for k, v in pairs(b) do
-        if a[k] == nil and not sameSpeciesData(nil, v, k) then return false end
+        if a[k] == nil and not sameSpeciesData(nil, v, k, depth + 1) then return false end
     end
     return true
 end

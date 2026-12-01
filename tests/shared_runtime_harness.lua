@@ -191,6 +191,26 @@ do
         and why:find("differs") ~= nil)
     check("...and the first copy is untouched", w2.pokemon:get("SHARED_RALTS").catchRate == 235
         and w2.pokemon.owners["SHARED_RALTS"] == "indigo_conference")
+    -- 0.8.7: the engine stamps `index` (and `eggMoves = {}`) on the FIRST
+    -- carrier's stored record (engine v0.4.8 Schemas.lua Gen 2 index pass);
+    -- the second carrier's fresh definition has neither. Must be shared.
+    local w3 = world()
+    local c, cApi = loadCopy(w3, "indigo_conference", true)
+    local d, dApi = loadCopy(w3, "johto_quest_pack", true)
+    cApi.registerShared(c, ralts())
+    local stored3 = w3.pokemon:get("SHARED_RALTS")
+    stored3.index, stored3.eggMoves = 296, {}      -- what the Gen 2 normaliser writes
+    local rec3, how3 = dApi.registerShared(d, ralts())
+    check("engine-stamped index/eggMoves on the stored copy still share", rec3 ~= nil and how3 == "shared")
+    local w4 = world()
+    local e, eApi = loadCopy(w4, "indigo_conference", true)
+    local f, fApi = loadCopy(w4, "johto_quest_pack", true)
+    -- (eggMoves is stripped from records in this Gen 1 world, so the real
+    -- difference here is one every generation keeps.)
+    eApi.registerShared(e, ralts({ baseExp = 71 }))
+    w4.pokemon:get("SHARED_RALTS").index = 296
+    local bad4 = fApi.registerShared(f, ralts())
+    check("...but a real difference beside a stamped index is still refused", bad4 == nil)
     local plainOk = pcall(bApi.register, b, ralts())
     check("plain register still refuses a duplicate (engine behaviour kept)", not plainOk)
 end
