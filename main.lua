@@ -1,4 +1,4 @@
-local VERSION = "0.8.8"
+local VERSION = "0.8.9"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -322,7 +322,9 @@ local function customDexEntry(speciesId, definition)
         heightM = heightM,
         weightKg = weightKg,
         text = supplied.text or "A custom species.<NEXT>Added by a mod.",
-        text2 = supplied.text2 or "Its data uses a<NEXT>virtual species ID.",
+        -- Gemini 0.8.8 low (0.8.9): same words, three rows; "virtual species ID." is 19 columns
+        -- and the description box is 18 (PokedexMenu ClearBox(2,11), three <NEXT> rows).
+        text2 = supplied.text2 or "Its data uses a<NEXT>virtual species<NEXT>ID.",
     }
 end
 
@@ -571,8 +573,12 @@ local function applySpeciesDefaults(definition, generation, providerMod)
             -- the exact imperial, for engines before v0.3.61 that still draw
             -- it (customDexEntry); kept OUT of the record, so a provider
             -- that converted before calling compares equal to one that did not
-            SOURCE_IMPERIAL[record.id] = { heightFt = d.heightFt,
-                heightIn = d.heightIn, weightLbs = d.weightLbs }
+            -- ChatGPT 0.8.6 medium (0.8.9): no id yet means preflight must still reach its own
+            -- "id is required" error below, not throw on a nil table key here.
+            if record.id ~= nil then
+                SOURCE_IMPERIAL[record.id] = { heightFt = d.heightFt,
+                    heightIn = d.heightIn, weightLbs = d.weightLbs }
+            end
             local inches = (tonumber(d.heightFt) or 0) * 12 + (tonumber(d.heightIn) or 0)
             record.dexEntry = {
                 kind = d.kind, text = d.text, text2 = d.text2,
@@ -1079,8 +1085,34 @@ return function(mod, opts)
         return activeGeneration() == 2
     end
 
+    -- REQUESTS 1383 (0.8.9): the live engine count, not a fixed 14. A PC mod (WoobleDex's Bigger PC)
+    -- raises src.core.gen2.Boxes.NUM_BOXES to 40, and the guardian must visit every box the PC shows,
+    -- as Kanto Contests' species_support does. Falls back to the vanilla counts if the module is absent.
     local function boxCount()
-        return isGen2() and GEN2_NUM_BOXES or GEN1_NUM_BOXES
+        if not isGen2() then return GEN1_NUM_BOXES end
+        local ok, Boxes = pcall(require, "src.core.gen2.Boxes")
+        return (ok and type(Boxes) == "table" and tonumber(Boxes.NUM_BOXES)) or GEN2_NUM_BOXES
+    end
+
+    -- REQUESTS 1383 (0.8.9): the save's box list without ever leaving an EMPTY outer table on Gen 1.
+    -- src.pokemon.Boxes.ensure builds the twelve inner boxes only when save.boxes is absent, so a
+    -- guardian that wrote `save.boxes = {}` on save.created left Bill's PC with no boxes at all
+    -- (WITHDRAW / DEPOSIT took #nil). Gen 1: the engine's own ensure (which also migrates an old
+    -- single `box` list). Gen 2: boxes are sparse and made on demand, so an empty table is legal.
+    local function saveBoxes(save, create)
+        if type(save.boxes) == "table" then return save.boxes end
+        if not create then return nil end
+        if not isGen2() then
+            local ok, Boxes = pcall(require, "src.pokemon.Boxes")
+            if ok and type(Boxes) == "table" and type(Boxes.ensure) == "function" then
+                return Boxes.ensure(save)
+            end
+        end
+        save.boxes = {}
+        if not isGen2() then
+            for index = 1, GEN1_NUM_BOXES do save.boxes[index] = {} end
+        end
+        return save.boxes
     end
 
     local function availableCapabilities()
@@ -1312,7 +1344,23 @@ return function(mod, opts)
         return removed
     end
 
+    -- REQUESTS 1290 / 1354 (0.8.9): the party is PARKED while a contest holds the real team elsewhere:
+    -- Kanto Contests' save.kcPartyStash (CONTRACTS "party-parked"; readers never write it) or the
+    -- engine's Bug-Catching Contest stash (BugContest.dropOffMons moves party 2-6 into
+    -- save.bugContest.stash; returnMons appends them back). A party restore into the masked one-mon
+    -- party made seven on return and the next save trimmed one, or was overwritten by Kanto's own
+    -- restore: the Pokemon was lost. While parked, party entries stay hidden and the masked party is
+    -- not scanned; the next pass after the team comes home restores them exactly.
+    local function partyParked(save)
+        if type(save) ~= "table" then return false end
+        if type(save.kcPartyStash) == "table" then return true end
+        local contest = save.bugContest
+        return type(contest) == "table" and type(contest.stash) == "table"
+    end
+
     local function insertPartyMail(save, index, entry)
+        -- Gemini 0.8.8 low: Gen 1 has no party mail; never create save.mail there.
+        if not isGen2() then return end
         local rows = partyMail(save)
         for slot = PARTY_SIZE, index + 1, -1 do
             rows[slot] = rows[slot - 1]
@@ -1377,7 +1425,8 @@ return function(mod, opts)
         local moved = 0
         save.party = type(save.party) == "table" and save.party or {}
         local partyFull = fullFrame(guardian, "party", #save.party)
-        for index = #save.party, 1, -1 do
+        local partyFirst = partyParked(save) and 0 or #save.party
+        for index = partyFirst, 1, -1 do
             local mon = save.party[index]
             if missingDefinition(mon, pokemon) then
                 local mail = isGen2() and partyMail(save)[index] or nil
@@ -1389,9 +1438,9 @@ return function(mod, opts)
             end
         end
 
-        save.boxes = type(save.boxes) == "table" and save.boxes or {}
+        local boxes = saveBoxes(save, false) or {}
         for boxIndex = 1, boxCount() do
-            local box = save.boxes[boxIndex]
+            local box = boxes[boxIndex]
             if type(box) == "table" then
                 local boxFull = fullFrame(guardian, "box:" .. tostring(boxIndex), #box)
                 for index = #box, 1, -1 do
@@ -1413,16 +1462,29 @@ return function(mod, opts)
                 if type(slot) == "table" and missingDefinition(slot.mon, pokemon) then
                     local mon = slot.mon
                     slot.mon = nil
-                    quarantineEntry(guardian, mon,
+                    local entry = quarantineEntry(guardian, mon,
                         { kind = "dayCare", side = side })
+                    -- REQUESTS 1385 (Gemini, 0.8.9): a parent leaving stops the egg countdown, as
+                    -- the engine's own withdraw does (Breeding.lua:899); otherwise dayCareStep
+                    -- runs with one nil parent and can set hasEgg with no egg.
+                    entry.dayCareCompatible = dayCare.compatible == true or nil
+                    dayCare.compatible = false
                     moved = moved + 1
                 end
             end
             if missingDefinition(dayCare.egg, pokemon) then
                 local mon = dayCare.egg
                 dayCare.egg = nil
-                quarantineEntry(guardian, mon,
+                local entry = quarantineEntry(guardian, mon,
                     { kind = "dayCare", side = "egg" })
+                -- REQUESTS 1383 / 1385 (0.8.9): hasEgg is what puts the Day-Care Man outside on
+                -- Route 34 (ENGINE_DAY_CARE_MAN_HAS_EGG). Clearing only the egg left him offering
+                -- one, then refusing it as "no room". The flags travel with the egg.
+                entry.dayCareHasEgg = dayCare.hasEgg == true or nil
+                entry.dayCareCompatible = entry.dayCareCompatible
+                    or (dayCare.compatible == true or nil)
+                dayCare.hasEgg = false
+                dayCare.compatible = false
                 moved = moved + 1
             end
         end
@@ -1430,8 +1492,16 @@ return function(mod, opts)
         if type(save.daycare) == "table"
             and missingDefinition(save.daycare.mon, pokemon) then
             local mon = save.daycare.mon
+            -- REQUESTS 1383 (ChatGPT 0.8.8 high, 0.8.9): the walking EXP is banked BESIDE the mon
+            -- (daycare.steps, story2.lua:1028) with the fee baseline (depositLevel). Depositing
+            -- another Pokemon replaces the whole table, so the companions travel with the entry.
+            local fields = {}
+            for key, value in pairs(save.daycare) do
+                if key ~= "mon" then fields[key] = copy(value) end
+            end
             save.daycare.mon = nil
-            quarantineEntry(guardian, mon, { kind = "legacyDayCare" })
+            local entry = quarantineEntry(guardian, mon, { kind = "legacyDayCare" })
+            entry.daycareFields = fields
             moved = moved + 1
         end
 
@@ -1443,9 +1513,16 @@ return function(mod, opts)
                 for index = #stash, 1, -1 do
                     local mon = stash[index]
                     if missingDefinition(mon, pokemon) then
+                        -- REQUESTS 1354 finding 3 (0.8.9): the engine leaves save.mail.party keyed by
+                        -- the ORIGINAL slot while party 2-6 sit in the stash, so stash[i]'s letter is
+                        -- mail.party[i + 1]. Take it with the mon and close the gap, as the party
+                        -- path does; otherwise a vanilla Pokemon later opens the hidden one's letter.
+                        local mail = isGen2() and partyMail(save)[index + 1] or nil
                         table.remove(stash, index)
-                        quarantineEntry(guardian, mon,
-                            { kind = "bugContestStash", index = stashFull[index] })
+                        if isGen2() then removePartyMail(save, index + 1) end
+                        local entry = quarantineEntry(guardian, mon,
+                            { kind = "bugContestStash", index = stashFull[index] }, mail)
+                        entry.stashMail = isGen2() or nil
                         moved = moved + 1
                     end
                 end
@@ -1471,48 +1548,72 @@ return function(mod, opts)
         local source = entry.source or {}
         local mon = entry.mon
         if source.kind == "party" then
+            if partyParked(save) then return false end
             save.party = type(save.party) == "table" and save.party or {}
             if #save.party >= PARTY_SIZE then return false end
             local index = insertAt(save.party, source.index, mon)
             insertPartyMail(save, index, entry.mail)
             return true
         elseif source.kind == "box" then
-            save.boxes = type(save.boxes) == "table" and save.boxes or {}
             local boxIndex = math.floor(tonumber(source.box) or 0)
             if boxIndex < 1 or boxIndex > boxCount() then return false end
-            local box = save.boxes[boxIndex]
+            local boxes = saveBoxes(save, true)
+            local box = boxes[boxIndex]
             if type(box) ~= "table" then
                 box = {}
-                save.boxes[boxIndex] = box
+                boxes[boxIndex] = box
             end
             if #box >= MONS_PER_BOX then return false end
             insertAt(box, source.index, mon)
             return true
         elseif source.kind == "dayCare" then
             save.dayCare = type(save.dayCare) == "table" and save.dayCare or {}
+            local dc = save.dayCare
+            local function bothParents()
+                return type(dc.man) == "table" and dc.man.mon ~= nil
+                    and type(dc.lady) == "table" and dc.lady.mon ~= nil
+            end
             if source.side == "egg" then
-                if save.dayCare.egg ~= nil then return false end
-                save.dayCare.egg = mon
+                if dc.egg ~= nil or dc.hasEgg == true then return false end
+                dc.egg = mon
+                if entry.dayCareHasEgg then dc.hasEgg = true end
+                if entry.dayCareCompatible and not entry.dayCareHasEgg and bothParents() then
+                    dc.compatible = true
+                end
                 return true
             end
             if source.side ~= "man" and source.side ~= "lady" then return false end
-            save.dayCare[source.side] = type(save.dayCare[source.side]) == "table"
-                and save.dayCare[source.side] or {}
-            if save.dayCare[source.side].mon ~= nil then return false end
-            save.dayCare[source.side].mon = mon
+            dc[source.side] = type(dc[source.side]) == "table" and dc[source.side] or {}
+            if dc[source.side].mon ~= nil then return false end
+            dc[source.side].mon = mon
+            -- The countdown resumes only with the pair whole again and its pre-built egg (if any)
+            -- still waiting; a ready egg (hasEgg) means the countdown had already finished.
+            if entry.dayCareCompatible and bothParents() and dc.egg ~= nil
+                and dc.hasEgg ~= true then
+                dc.compatible = true
+            end
             return true
         elseif source.kind == "legacyDayCare" then
             save.daycare = type(save.daycare) == "table" and save.daycare or {}
             if save.daycare.mon ~= nil then return false end
+            if type(entry.daycareFields) == "table" then
+                for key, value in pairs(entry.daycareFields) do
+                    save.daycare[key] = copy(value)
+                end
+            end
             save.daycare.mon = mon
             return true
         elseif source.kind == "bugContestStash" then
             if type(save.bugContest) ~= "table" or save.bugContest.active ~= true then
                 return false
             end
-            save.bugContest.stash = type(save.bugContest.stash) == "table"
-                and save.bugContest.stash or {}
-            insertAt(save.bugContest.stash, source.index, mon)
+            -- No stash means the team is already home (returnMons ran): a stash entry then
+            -- falls back instead of being stranded in a list the engine will never return.
+            if type(save.bugContest.stash) ~= "table" then return false end
+            local live = type(save.party) == "table" and #save.party or 0
+            if live + #save.bugContest.stash >= PARTY_SIZE then return false end
+            local at = insertAt(save.bugContest.stash, source.index, mon)
+            if entry.stashMail then insertPartyMail(save, at + 1, entry.mail) end
             return true
         elseif source.kind == "bugContestCaught" then
             if type(save.bugContest) ~= "table" or save.bugContest.active ~= true then
@@ -1528,6 +1629,12 @@ return function(mod, opts)
     local function restoreFallback(save, entry)
         -- Party MAIL has no legal box representation. Keep such a mon in the
         -- hidden store until a party slot is free rather than detach its letter.
+        local source = type(entry.source) == "table" and entry.source or {}
+        if entry.mail ~= nil or source.kind == "party" then
+            -- A hidden PARTY member waits for a party slot while the party is parked (see
+            -- partyParked); it never falls back to a box just because a contest masked the team.
+            if partyParked(save) then return false end
+        end
         if entry.mail ~= nil then
             save.party = type(save.party) == "table" and save.party or {}
             if #save.party >= PARTY_SIZE then return false end
@@ -1536,12 +1643,12 @@ return function(mod, opts)
             insertPartyMail(save, index, entry.mail)
             return true
         end
-        save.boxes = type(save.boxes) == "table" and save.boxes or {}
+        local boxes = saveBoxes(save, true)
         for boxIndex = 1, boxCount() do
-            local box = save.boxes[boxIndex]
+            local box = boxes[boxIndex]
             if type(box) ~= "table" then
                 box = {}
-                save.boxes[boxIndex] = box
+                boxes[boxIndex] = box
             end
             if #box < MONS_PER_BOX then
                 box[#box + 1] = entry.mon
@@ -1579,7 +1686,12 @@ return function(mod, opts)
             return left.position < right.position
         end)
         for position, row in ipairs(decorated) do guardian.missing[position] = row.entry end
-        local heldAhead = {}   -- container key -> count of its entries kept hidden so far
+        -- REQUESTS 2428 (0.8.9): EXACT restores for every held mon first, fallbacks only after. 0.8.6-0.8.8
+        -- fell back immediately, so A (Box 1 full) could take the last slot of Box 2 that B was about
+        -- to return to exactly. An entry that misses its exact slot is absent from its container
+        -- either way, so it counts in heldAhead for the indices behind it in that container.
+        local heldAhead = {}   -- container key -> count of its entries not back in place so far
+        local missedExact = {}
         for _, entry in ipairs(guardian.missing) do
             local mon = type(entry) == "table" and entry.mon
             local speciesId = mon and mon.species
@@ -1590,14 +1702,24 @@ return function(mod, opts)
                 attempt = setmetatable({ source = copy(entry.source) }, { __index = entry })
                 attempt.source.index = math.floor(tonumber(entry.source.index)) - (heldAhead[key] or 0)
             end
-            if type(mon) == "table" and pokemon and pokemon[speciesId]
-                and (restoreExact(save, attempt) or restoreFallback(save, entry)) then
+            local available = type(mon) == "table" and pokemon and pokemon[speciesId]
+            if available and restoreExact(save, attempt) then
                 restored = restored + 1
             else
+                if available then missedExact[entry] = true end
                 remaining[#remaining + 1] = entry
                 if key then heldAhead[key] = (heldAhead[key] or 0) + 1 end
             end
         end
+        local still = {}
+        for _, entry in ipairs(remaining) do
+            if missedExact[entry] and restoreFallback(save, entry) then
+                restored = restored + 1
+            else
+                still[#still + 1] = entry
+            end
+        end
+        remaining = still
         guardian.missing = remaining
         return restored
     end
@@ -1613,8 +1735,12 @@ return function(mod, opts)
         local currentProfile = contentProfile(pokemon)
         local compatibility = compareContentProfiles(guardian.profile, currentProfile)
         catalogLiveSpecies(guardian, pokemon)
-        local restored = restoreAvailable(save, pokemon, guardian)
+        -- 0.8.9 (ChatGPT 0.8.6/0.8.8 medium): hide first, then restore. Restoring first saw a party
+        -- still full of a member whose pack was just switched off, boxed the returning member and
+        -- dropped its entry, and only then hid the other: five in the party, the returner in the
+        -- PC for good. fullFrame counts every hidden entry, so the indices are the same either way.
         local quarantined = quarantineMissing(save, pokemon, guardian)
+        local restored = restoreAvailable(save, pokemon, guardian)
         eachActiveSaveMon(save, function(mon)
             stampOwnedMon(mon, pokemon, guardian.catalog)
         end)
@@ -1887,6 +2013,31 @@ return function(mod, opts)
                     return give, get
                 end
             end)
+        -- REQUESTS 1290 (Checker-confirmed) / ChatGPT 0.8.6 highs (0.8.9), Expanded Species' OWN trade
+        -- rows only (row.expandedSpeciesTrade): (1) a Pokemon another mod has lent (contract
+        -- shadow-opening-on-loan: mon.onLoanFrom) is not ours to trade away: answer WRONG, as for
+        -- the wrong species; (2) TradeMenu:chose marks the trade done BEFORE NpcTrade.perform
+        -- builds the reward, so a reward species whose pack is off saved a finished trade that
+        -- paid nothing: answer CANCEL before the flag is written.
+        patchBridgeMethod("src.core.gen2.NpcTrade", "check", "trade.guard",
+            function(original, NpcTrade)
+                return function(row, mon, ...)
+                    local refusal = original(row, mon, ...)
+                    if refusal ~= nil or type(row) ~= "table"
+                        or not row.expandedSpeciesTrade then
+                        return refusal
+                    end
+                    if type(mon) == "table" and mon.onLoanFrom ~= nil then
+                        return NpcTrade.DIALOG_WRONG
+                    end
+                    local game = liveGame()
+                    local pokemon = game and game.data and game.data.pokemon
+                    if type(pokemon) == "table" and pokemon[row.get] == nil then
+                        return NpcTrade.DIALOG_CANCEL
+                    end
+                    return refusal
+                end
+            end)
         patchBridgeMethod("src.core.gen2.NpcTrade", "perform", "trade.receivedForm",
             function(original)
                 return function(data, save, row, index)
@@ -2030,10 +2181,14 @@ return function(mod, opts)
         -- per-individual field across before EggHatchAnim receives the mon.
         patchBridgeMethod("src.core.gen2.Breeding", "hatch", "eggHatch.record",
             function(original)
-                return function(data, save, index, nickname)
+                -- REQUESTS 1383 (both reviewers, 0.8.9): pass EVERY argument through. The world
+                -- hands the landmark and time of day as a fifth (World.lua hatch call); 0.8.8
+                -- forwarded four, so every hatch, vanilla eggs too, saved caught time and
+                -- place as zero (the Poke Seer and the at-home happiness check read them).
+                return function(data, save, index, nickname, ...)
                     local egg = save and save.party and save.party[index]
                     local formId = egg and egg.expandedForm
-                    local hatched, effects = original(data, save, index, nickname)
+                    local hatched, effects = original(data, save, index, nickname, ...)
                     if formBridgeActive() and hatched and formId ~= nil then
                         if formDefinition(hatched.species, formId, data) then
                             hatched.expandedForm = formId
@@ -2044,6 +2199,27 @@ return function(mod, opts)
                         end
                     end
                     return hatched, effects
+                end
+            end)
+        -- REQUESTS 1383 (ChatGPT 0.8.6/0.8.8 medium, 0.8.9): Breeding.withdraw also rebuilds the mon
+        -- through Mon.new and copies a fixed field list, so an individual form (expandedForm) was
+        -- lost on every Day-Care withdrawal. Carry it the same way as the hatch wrapper.
+        patchBridgeMethod("src.core.gen2.Breeding", "withdraw", "dayCare.withdrawForm",
+            function(original, Breeding)
+                return function(data, save, which, ...)
+                    local slot = type(Breeding.side) == "function"
+                        and Breeding.side(save, which) or nil
+                    local formId = type(slot) == "table" and type(slot.mon) == "table"
+                        and slot.mon.expandedForm or nil
+                    -- Breeding.withdraw returns (ok, rebuilt|reason, price): three values.
+                    local ok, second, third = original(data, save, which, ...)
+                    local rebuilt = ok == true and second or nil
+                    if formId ~= nil and type(rebuilt) == "table"
+                        and rebuilt.expandedForm == nil
+                        and formDefinition(rebuilt.species, formId, data) then
+                        rebuilt.expandedForm = formId
+                    end
+                    return ok, second, third
                 end
             end)
         patchBridgeMethod("src.ui.gen2.EggHatchAnim", "picColors",
@@ -2204,11 +2380,15 @@ return function(mod, opts)
             return mon
         end
         local Mon = requireGen2("src.battle.gen2.Mon")
+        -- REQUESTS 1383 (ChatGPT 0.8.8 high, 0.8.9): Mon.new keeps the moves table it is given
+        -- (gen2 Mon.lua `mon.moves = opts.moves`) and battle spends PP in place, so one helper
+        -- spec's move list was shared by every gift built from it. Each mon gets its own copy;
+        -- dvs are copied too, for the same reason.
         local mon = Mon.new(data, speciesId, level, {
-            dvs = opts.dvs or shinyDvs(opts.shiny),
+            dvs = copy(opts.dvs) or shinyDvs(opts.shiny),
             nickname = opts.nickname,
             item = opts.item,
-            moves = opts.moves,
+            moves = copy(opts.moves),
             happiness = opts.happiness,
         })
         if mon and opts.form ~= nil then setMonForm(mon, opts.form) end
@@ -2445,8 +2625,12 @@ return function(mod, opts)
             if type(Mon.hasCaughtData) == "function"
                 and type(Mon.setGiftCaughtData) == "function"
                 and Mon.hasCaughtData(save.version) then
-                local gender = save.player and save.player.gender or "unknown"
-                Mon.setGiftCaughtData(mon, gender)
+                -- ChatGPT 0.8.6 medium (0.8.9): the save says "female"/"male" (gen2 World.lua
+                -- sets save.player.gender), Mon.CAUGHT_BY knows girl/boy/unknown only.
+                local gender = save.player and save.player.gender
+                local caughtBy = (gender == "female" and "girl")
+                    or (gender == "male" and "boy") or "unknown"
+                Mon.setGiftCaughtData(mon, caughtBy)
             end
         else
             require("src.battle.BattleState").stampOT(save, mon)
@@ -2470,14 +2654,20 @@ return function(mod, opts)
         assert(isInteger(level) and level <= 100,
             "Expanded Species: wild level must be an integer from 1 to 100")
         local game = liveGame()
-        local world = liveWorld()
-        if not (game and world) then return nil, "no active overworld" end
         if not isGen2() then
             -- Gen 1's supported public seam builds the mon and owns the full
-            -- transition/blackout/evolution path.  Engine source:
-            -- src/world/WorldAPI.lua:542-584.
-            return world:startWildBattle(speciesId, level)
+            -- transition/blackout/evolution path: mod.world (WorldAPI:startWildBattle, which
+            -- reports "no overworld" itself). REQUESTS 1383 (0.8.9): 0.8.8 first required
+            -- game.world, which Gen 1 never has (it is game.overworld), so this always refused.
+            local api = mod.world
+            if not (game and type(api) == "table"
+                and type(api.startWildBattle) == "function") then
+                return nil, "no active overworld"
+            end
+            return api:startWildBattle(speciesId, level)
         end
+        local world = liveWorld()
+        if not (game and world) then return nil, "no active overworld" end
         local party = game.save and game.save.party
         local Party = requireGen2("src.pokemon.Party")
         if not Party.firstHealthy(party or {}) then return nil, "no healthy party" end
@@ -2821,20 +3011,26 @@ return function(mod, opts)
 
     local function runGift(providerMod, spec, ctx)
         if helperDone(providerMod, "gift", spec) then
-            showHelperText(ctx, spec.alreadyText or "You already received this POKéMON.")
+            -- Both reviewers, low (0.8.9): the default lines keep their words but break at
+            -- 18 columns, two rows a page (\n second row, \f next page), as the box needs.
+            showHelperText(ctx, spec.alreadyText or "You already\nreceived this\fPOKéMON.")
             return
         end
         showHelperText(ctx, spec.introText)
         local result = givePokemon(spec.species, spec.level, spec)
         if not result.ok then
-            showHelperText(ctx, spec.fullText or ("Could not receive it: "
-                .. tostring(result.error) .. "."))
+            local reason = tostring(result.error)
+            local paged = ({
+                ["party and all boxes are full"] = "party and all\nboxes are full",
+            })[reason] or reason
+            showHelperText(ctx, spec.fullText or ("Could not\nreceive it:\f"
+                .. paged .. "."))
             return
         end
         markHelperDone(providerMod, "gift", spec)
         local destination = result.destination == "box"
-            and ("It was sent to BOX " .. tostring(result.box) .. ".")
-            or "It joined your party."
+            and ("It was sent to\nBOX " .. tostring(result.box) .. ".")
+            or "It joined your\nparty."
         showHelperText(ctx, spec.receivedText or destination)
     end
 
@@ -2871,7 +3067,10 @@ return function(mod, opts)
         assert(record, "Expanded Species: trainer content is unavailable: "
             .. tostring(spec.classId))
         local outcome = coroutine.yield({ kind = "battle", trainer = record })
-        if outcome ~= "lose" then
+        -- REQUESTS 1290 / 1383 (both reviewers, 0.8.9): a battle a hook CANCELLED, or one with no
+        -- usable roster, resumes the script with nil (gen2 World:startScriptedBattle). Only a
+        -- won fight ("win", World:startBattle) marks a one-time trainer done.
+        if outcome == "win" then
             markHelperDone(providerMod, "trainer", spec)
             showHelperText(ctx, spec.afterText)
         end
@@ -2893,9 +3092,16 @@ return function(mod, opts)
         local stableKey = saveKey("trade", spec.id)
         save.tradeFlags = save.tradeFlags or {}
         local previousFlag = save.tradeFlags[runtimeId]
-        save.tradeFlags[runtimeId] = saveGet(providerMod, stableKey, false) == true
+        -- REQUESTS 1383 (both reviewers, 0.8.9): `once = false` means repeatable. 0.8.8 persisted
+        -- and reinstated the done flag on every visit regardless, so the NPC went to his
+        -- after-trade line for good after the first exchange.
+        local repeatable = spec.once == false
+        save.tradeFlags[runtimeId] = not repeatable
+            and saveGet(providerMod, stableKey, false) == true
         coroutine.yield({ kind = "trade", trade = runtimeId })
-        if save.tradeFlags[runtimeId] then saveSet(providerMod, stableKey, true) end
+        if save.tradeFlags[runtimeId] and not repeatable then
+            saveSet(providerMod, stableKey, true)
+        end
         save.tradeFlags[runtimeId] = previousFlag
     end
 
@@ -3635,7 +3841,11 @@ return function(mod, opts)
                 otName = helper.otName or "CUSTOM",
                 otId = helper.otId or 0,
                 gender = gender,
-                dialog = helper.dialog or "EXPANDED_SPECIES",
+                -- REQUESTS 1385 (Gemini 0.8.8 high, 0.8.9): the default must be a set the ROM
+                -- has. "EXPANDED_SPECIES" is in no tradeTexts row, so TradeMenu errored on open
+                -- ("tradeTexts has no TRADE_DIALOG_INTRO EXPANDED_SPECIES"). COLLECTOR is the
+                -- first vanilla set (generated constants.lua tradeDialogOrder).
+                dialog = helper.dialog or "TRADE_DIALOGSET_COLLECTOR",
                 expandedSpeciesForm = helper.form,
             },
         }
@@ -3981,14 +4191,38 @@ return function(mod, opts)
     end)
 
     wrapHook("pokemon.icon", function(next_, path, context)
+        -- REQUESTS 1383 (ChatGPT 0.8.8 medium, 0.8.9): an unhatched egg keeps ICON_EGG; the party
+        -- menu passes the real egg record, and its form icon gave the species away.
+        local mon = type(context) == "table" and context.mon
+        if type(mon) == "table" and (mon.isEgg or mon.species == "EGG") then
+            return next_(path, context)
+        end
         local form = selectedForm(context)
         if form and type(form.icon) == "string" and form.icon ~= "" then
             path = form.icon
+            -- ...and a full-colour form icon says so, as the sprite hook does, so the party
+            -- menu does not tint it with the ordinary party palette.
+            if form.trueColor ~= nil then context.trueColor = form.trueColor == true end
         end
         return next_(path, context)
     end)
 
     wrapHook("trainer.party", applyTrainerPatches)
+
+    -- ChatGPT 0.8.6 medium (0.8.9): a provider the loader rolled back (it failed later in its
+    -- entry chunk) leaves its placement in the framework's own table; the species filter in
+    -- customEncounter only tests the species, which a vanilla target still passes. Drop any
+    -- placement whose provider is not loaded.
+    local function livePlacements(pool)
+        local out = {}
+        for _, placement in ipairs(pool or {}) do
+            if type(placement) == "table" and (placement.provider == nil
+                or providerActive(placement.provider)) then
+                out[#out + 1] = placement
+            end
+        end
+        return out
+    end
 
     wrapHook("encounter.roll", function(next_, tables, context)
         local rolled = next_(tables, context)
@@ -3999,8 +4233,8 @@ return function(mod, opts)
             or (live and live.data and live.data.pokemon)
         if context.kind == "contest" then
             if not API.supports("extendedBugContest") then return rolled end
-            local pool = state.encounters.bugContest
-            if not pool or #pool == 0 then return rolled end
+            local pool = livePlacements(state.encounters.bugContest)
+            if #pool == 0 then return rolled end
             return customContestEncounter(pool, context.rng, pokemon) or rolled
         end
         if not rolled or type(tables) ~= "table" then return rolled end
@@ -4035,6 +4269,7 @@ return function(mod, opts)
                 pool[#pool + 1] = placement
             end
         end
+        pool = livePlacements(pool)
         if #pool == 0 then return rolled end
 
         return customEncounter(pool, context.rng, pokemon) or rolled
@@ -4059,6 +4294,7 @@ return function(mod, opts)
             end
             pool = active
         end
+        pool = livePlacements(pool)
         if #pool == 0 then return rolled end
         local pokemon = context and context.data and context.data.pokemon
         return customEncounter(pool, context and context.rng, pokemon) or rolled

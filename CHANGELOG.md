@@ -1,3 +1,37 @@
+## [0.8.9] — 2026-12-11
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.8.8 below, plus:
+
+### Fixed
+
+- **Bill's PC works again on a new Red, Blue or Yellow game.** With Expanded Species on, a new
+  game's PC had no boxes at all, so WITHDRAW and DEPOSIT stopped the game. It now has its twelve.
+- **Eggs remember where and when they hatched on Crystal.** Every egg, ordinary ones too, was
+  saved as hatched at an unknown time and place, which the Poke Seer reads.
+- **No Pokemon is lost to a contest.** When a species pack is switched off and back on around a
+  Bug-Catching Contest or a Kanto Contests performance, a Pokemon waiting in safe storage now
+  waits until your team is home, then comes back to its own place. Before, it could squeeze in
+  beside the contest team and push another Pokemon out of the party for good. A Pokemon held in
+  the contest's waiting list keeps its own letter, and nobody else ends up holding it.
+- **Pokemon come back to their own places first.** When several Pokemon come back out of safe
+  storage at once, each tries its own box and slot before any of them is moved somewhere else, so
+  one no longer takes another's spot.
+- **Swapping one species pack for another keeps your party whole.** Turning one pack on and
+  another off at the same time no longer sends a returning party member to the PC.
+- **The Day-Care stays honest.** A hidden egg no longer leaves the Day-Care Man offering an egg he
+  cannot give, a hidden parent stops the egg countdown, and on Red, Blue and Yellow a Pokemon's
+  walking EXP waits with it while it is hidden. A Pokemon with a special form (such as winter)
+  keeps it when you collect it from the Day-Care.
+- **Big PCs are covered.** With a mod that adds more PC boxes, Pokemon in Box 15 and later are
+  looked after like the rest.
+- **For mods that use Expanded Species' helpers:** each gifted Pokemon gets its own moves and PP;
+  a trainer battle that was called off can be fought again; a repeatable trade stays repeatable;
+  a Pokemon another mod lent you cannot be traded away, and a trade whose reward is not loaded is
+  refused instead of finishing without paying; a trade with no conversation of its own uses the
+  game's own instead of stopping; Kris is recorded as the one who received a gift; wild battles
+  from a helper start on Red, Blue and Yellow; an egg's party icon no longer gives away what is
+  inside, and a full-colour form icon keeps its colours; the built-in messages fit the text box.
+
 ## [0.8.8] — 2026-12-01
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.8.7 below, plus:

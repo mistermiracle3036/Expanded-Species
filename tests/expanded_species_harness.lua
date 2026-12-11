@@ -324,7 +324,10 @@ do
     provider.datasets = provider.datasets or { open = function() return { assets = {
         path = function(_, p) return p end } } end }
     package.loaded["src.core.GameVersion"] = package.loaded["src.core.GameVersion"]
-        or { get = function() return "crystal" end, generation = function() return 2 end }
+        or { get = function() return "crystal" end, generation = function() return 2 end,
+            -- engine v0.4.8 gen2 Mon.hasCaughtData calls GameVersion.engine (0.8.9: the stub gap
+            -- that stopped this harness at the NPC trade case since the 0.4.8 bump)
+            engine = function() return "crystal" end }
     local r = framework.exports.preflight(provider, borrowed)
     expect(r.ok, "artFrom species passes preflight with no art of its own")
     expectEqual(r.definition.spriteFront, "assets/generated/battle/front/pikachu.png", "artFrom front")
@@ -1132,11 +1135,11 @@ local guardedSave = {
             customField = "daycare-record" } },
         lady = {},
     },
+    -- 0.8.9: no stash here. A stash exists only while BugContest.dropOffMons has the
+    -- party down to its lead, and a three-member party beside one cannot happen; the
+    -- stash cases (and a party PARKED by one) have their own realistic save below.
     bugContest = {
         active = true,
-        stash = {
-            { species = "TEST_PACK_DELTA", level = 15, customField = "stash-record" },
-        },
         caught = { species = "TEST_PACK_EPSILON", level = 14,
             customField = "contest-record" },
     },
@@ -1158,16 +1161,15 @@ expectEqual(guardedSave.mail.party[2].message, "TRAILING LETTER",
     "later party MAIL shifts with its mon while a species is hidden")
 expectEqual(#guardedSave.boxes[2], 0, "missing boxed species is hidden")
 expectEqual(guardedSave.dayCare.man.mon, nil, "missing Day-Care species is hidden")
-expectEqual(#guardedSave.bugContest.stash, 0, "missing contest stash species is hidden")
 expectEqual(guardedSave.bugContest.caught, nil, "missing contest catch is hidden")
-expectEqual(framework.exports.missingCount(), 5, "all missing records are quarantined")
+expectEqual(framework.exports.missingCount(), 4, "all missing records are quarantined")
 expectEqual(guardedSave.boxes[15], nil,
     "hidden storage is not a visible extra PC box")
 local hidden = guardedSave.modData.expanded_species.saveGuardian.missing
 expectEqual(hidden[1].mon.customField ~= nil, true,
     "hidden storage preserves arbitrary mon fields")
 eventCallbacks["save.loaded"]({ save = guardedSave })
-expect(shownText and shownText:find("5 CUSTOM POKEMON", 1, true),
+expect(shownText and shownText:find("4 CUSTOM POKEMON", 1, true),
     "player receives an in-game missing-pack notice")
 
 if arg and arg[1] then
@@ -1175,7 +1177,7 @@ if arg and arg[1] then
     local encoded = SaveSerializer.encode(guardedSave)
     guardedSave = assert(SaveSerializer.decode(encoded))
     game.save = guardedSave
-    expectEqual(framework.exports.missingCount(), 5,
+    expectEqual(framework.exports.missingCount(), 4,
         "hidden records survive Gen 2's real save serializer")
 end
 
@@ -1199,12 +1201,10 @@ expectEqual(guardedSave.boxes[2][1].customField, "box-record",
     "box record returns to its original position")
 expectEqual(guardedSave.dayCare.man.mon.customField, "daycare-record",
     "Day-Care record returns to its original side")
-expectEqual(guardedSave.bugContest.stash[1].customField, "stash-record",
-    "contest stash record returns")
 expectEqual(guardedSave.bugContest.caught.customField, "contest-record",
     "contest caught record returns")
 eventCallbacks["save.loaded"]({ save = guardedSave })
-expect(shownText and shownText:find("5 CUSTOM POKEMON\fRESTORED.", 1, true),
+expect(shownText and shownText:find("4 CUSTOM POKEMON\fRESTORED.", 1, true),
     "player receives an in-game restoration notice")
 expect(not shownText:find("<NEXT>", 1, true),
     "guardian notice uses TextBox page breaks, not ROM charmap tokens")
@@ -1216,6 +1216,170 @@ for page in (shownText .. "\f"):gmatch("(.-)\f") do
     end
     expect(lineCount <= 2, "guardian notice page has at most two lines")
 end
+
+-- ===== 0.8.9 pre-phone save cases. Each one FAILS on 0.8.8. =====
+local function hideSpecies(id) pokemon[id] = nil end
+local function showSpecies(id) pokemon[id] = guardedDefinitions[id] end
+local function guardianSave(fields, missing)
+    fields.boxes = fields.boxes or {}
+    fields.mail = fields.mail or { party = {}, box = {} }
+    fields.modData = { expanded_species = { saveGuardian = { format = 1,
+        catalog = {}, nextSequence = 100, missing = missing or {} } } }
+    return fields
+end
+local function loadPass(save)
+    game.save = save
+    eventCallbacks["save.loading"]({ raw = save })
+end
+
+-- (A) REQUESTS 1290 / 1354 finding 3: the Bug-Catching Contest, in the shape the engine
+-- really makes (BugContest.dropOffMons: party = lead, stash = old 2-6, mail.party still
+-- keyed by the ORIGINAL slot, so stash[i]'s letter is mail.party[i + 1]).
+do
+    hideSpecies("TEST_PACK_DELTA")
+    showSpecies("TEST_PACK_ALPHA")
+    local save = guardianSave({
+        party = { { species = "DITTO", level = 30, customField = "lead" } },
+        bugContest = { active = true, stash = {
+            { species = "DITTO", level = 21, customField = "stash-1" },
+            { species = "TEST_PACK_DELTA", level = 15, customField = "stash-delta" },
+            { species = "DITTO", level = 22, customField = "stash-3" },
+        } },
+        mail = { party = { [3] = { message = "DELTA LETTER" },
+            [4] = { message = "STASH 3 LETTER" } }, box = {} },
+    }, {
+        { sequence = 1, species = "TEST_PACK_ALPHA", source = { kind = "party", index = 2 },
+          mon = { species = "TEST_PACK_ALPHA", level = 31, customField = "hidden-party" } },
+    })
+    loadPass(save)
+    expectEqual(#save.party, 1, "parked contest party: a hidden party member stays hidden")
+    expectEqual(framework.exports.missingCount(), 2,
+        "parked contest party: the stash species is hidden, the party one kept hidden")
+    expectEqual(#save.bugContest.stash, 2, "contest stash closes around the hidden mon")
+    expectEqual(save.mail.party[3] and save.mail.party[3].message, "STASH 3 LETTER",
+        "stash letter rows shift with the hidden stash mon (no stranger's letter)")
+    -- the contest ends: ContestReturnMons appends the stash behind the party
+    require("src.core.gen2.BugContest").returnMons(save)
+    save.bugContest.active = false
+    showSpecies("TEST_PACK_DELTA")
+    loadPass(save)
+    expectEqual(framework.exports.missingCount(), 0, "after the contest both come back")
+    expectEqual(#save.party, 5, "no party past six, nothing trimmed")
+    expectEqual(save.party[2].customField, "hidden-party",
+        "the hidden party member returns to its exact slot once the team is home")
+    expectEqual(save.party[4].customField, "stash-3", "later members keep their order")
+    expectEqual(save.mail.party[4] and save.mail.party[4].message, "STASH 3 LETTER",
+        "a later member keeps its own letter")
+    expectEqual(save.party[5].customField, "stash-delta", "the stash mon comes home")
+    expectEqual(save.mail.party[5] and save.mail.party[5].message, "DELTA LETTER",
+        "the stash mon's letter comes home with it")
+end
+
+-- (B) REQUESTS 1354 finding 1: Kanto Contests' parked team (CONTRACTS party-parked).
+do
+    showSpecies("TEST_PACK_ALPHA")
+    hideSpecies("TEST_PACK_GAMMA")
+    local team = {
+        { species = "DITTO", level = 10, customField = "team-1" },
+        { species = "DITTO", level = 11, customField = "team-3" },
+        { species = "TEST_PACK_GAMMA", level = 12, customField = "team-entrant" },
+    }
+    local save = guardianSave({
+        party = { team[3] },
+        kcPartyStash = team, kcPartySlot = 3,
+    }, {
+        { sequence = 1, species = "TEST_PACK_ALPHA", source = { kind = "party", index = 2 },
+          mon = { species = "TEST_PACK_ALPHA", level = 31, customField = "hidden-party" } },
+    })
+    loadPass(save)
+    expectEqual(#save.party, 1, "Kanto-parked party: nothing restored into the masked party")
+    expectEqual(save.party[1].customField, "team-entrant",
+        "Kanto-parked party: the entrant is not hidden out from under the contest")
+    expectEqual(framework.exports.missingCount(), 1, "Kanto-parked party: entry kept")
+    -- Kanto's restoreParty puts the team back
+    save.party, save.kcPartyStash, save.kcPartySlot = team, nil, nil
+    showSpecies("TEST_PACK_GAMMA")
+    loadPass(save)
+    expectEqual(#save.party, 4, "team home: the hidden member returns")
+    expectEqual(save.party[2].customField, "hidden-party", "team home: exact slot")
+end
+
+-- (C) REQUESTS 2428: exact restores for every held mon before any fallback.
+do
+    showSpecies("TEST_PACK_ALPHA")
+    showSpecies("TEST_PACK_BETA")
+    local box1, box2 = {}, {}
+    for i = 1, 20 do box1[i] = { species = "DITTO", level = i } end
+    for i = 1, 19 do box2[i] = { species = "DITTO", level = 40 + i } end
+    local save = guardianSave({ party = { { species = "DITTO", level = 5 } },
+        boxes = { box1, box2 } }, {
+        { sequence = 1, species = "TEST_PACK_ALPHA", source = { kind = "box", box = 1, index = 20 },
+          mon = { species = "TEST_PACK_ALPHA", level = 9, customField = "A" } },
+        { sequence = 2, species = "TEST_PACK_BETA", source = { kind = "box", box = 2, index = 1 },
+          mon = { species = "TEST_PACK_BETA", level = 9, customField = "B" } },
+    })
+    loadPass(save)
+    expectEqual(save.boxes[2][1].customField, "B",
+        "exact first: B takes back its own slot in box 2")
+    expectEqual(save.boxes[3] and save.boxes[3][1] and save.boxes[3][1].customField, "A",
+        "exact first: A (its box full) falls back only after, to box 3")
+end
+
+-- (D) REQUESTS 1383 / 1385: a hidden Day-Care egg takes hasEgg with it.
+do
+    hideSpecies("TEST_PACK_ALPHA")
+    local save = guardianSave({ party = { { species = "DITTO", level = 5 } },
+        dayCare = { man = { mon = { species = "DITTO", level = 20 } },
+            lady = { mon = { species = "DITTO", level = 20 } },
+            egg = { species = "TEST_PACK_ALPHA", isEgg = true, customField = "egg" },
+            hasEgg = true, compatible = false } })
+    loadPass(save)
+    expectEqual(save.dayCare.egg, nil, "the custom egg is hidden")
+    expectEqual(save.dayCare.hasEgg, false,
+        "Day-Care Man is not left offering an egg he cannot give")
+    showSpecies("TEST_PACK_ALPHA")
+    loadPass(save)
+    expectEqual(save.dayCare.egg and save.dayCare.egg.customField, "egg", "the egg returns")
+    expectEqual(save.dayCare.hasEgg, true, "and the Day-Care Man offers it again")
+end
+
+-- (E) ChatGPT medium: switching packs at a full party. A (hidden, slot 2) comes back while
+-- B's pack goes off in the same launch: A takes its own slot, not the PC.
+do
+    showSpecies("TEST_PACK_ALPHA")
+    hideSpecies("TEST_PACK_BETA")
+    local party = {}
+    for i = 1, 5 do party[i] = { species = "DITTO", level = i } end
+    party[6] = { species = "TEST_PACK_BETA", level = 6, customField = "B" }
+    local save = guardianSave({ party = party }, {
+        { sequence = 1, species = "TEST_PACK_ALPHA", source = { kind = "party", index = 2 },
+          mon = { species = "TEST_PACK_ALPHA", level = 31, customField = "A" } },
+    })
+    loadPass(save)
+    expectEqual(#save.party, 6, "pack switch at a full party: still six")
+    expectEqual(save.party[2].customField, "A", "pack switch: A back in its own slot")
+    expectEqual(#(save.boxes[1] or {}), 0, "pack switch: nothing sent to the PC")
+    showSpecies("TEST_PACK_BETA")
+end
+
+-- (F) REQUESTS 1383: the guardian visits every box the PC has (Bigger PC raises
+-- src.core.gen2.Boxes.NUM_BOXES); 0.8.8 stopped at 14.
+if arg and arg[1] then
+    local Boxes = require("src.core.gen2.Boxes")
+    local savedCount = Boxes.NUM_BOXES
+    Boxes.NUM_BOXES = 16
+    hideSpecies("TEST_PACK_GAMMA")
+    local save = guardianSave({ party = { { species = "DITTO", level = 5 } },
+        boxes = { [15] = { { species = "TEST_PACK_GAMMA", level = 9, customField = "box15" } } } })
+    loadPass(save)
+    expectEqual(#save.boxes[15], 0, "a custom mon in box 15 is hidden like any other")
+    showSpecies("TEST_PACK_GAMMA")
+    loadPass(save)
+    expectEqual(save.boxes[15][1] and save.boxes[15][1].customField, "box15",
+        "and comes back to box 15")
+    Boxes.NUM_BOXES = savedCount
+end
+for _, speciesId in ipairs(guardedIds) do showSpecies(speciesId) end
 
 local conflictParty = {}
 for index = 1, 6 do
@@ -1426,7 +1590,10 @@ package.loaded["src.battle.gen2.Mon"] = {
         mon.caughtTime = 0
         mon.caughtLevel = 0
         mon.caughtLocation = 126
-        mon.caughtByGender = gender == "female" and "girl" or "boy"
+        -- 0.8.9: the engine's vocabulary (gen2 Mon.CAUGHT_BY = unknown/girl/boy). This stub
+        -- used to accept "female", which the real setter maps to UNKNOWN; that hid the bug.
+        mon.caughtByGender = (gender == "girl" and "girl")
+            or (gender == "boy" and "boy") or "unknown"
         return mon
     end,
 }
@@ -1584,6 +1751,35 @@ expectEqual(disappearedObject, 9, "stationary helper hides its object")
 expect(framework.exports.helperComplete(provider, "stationary", "beta_statue"),
     "stationary completion uses provider save")
 
+-- 0.8.9 (REQUESTS 1383, ChatGPT 0.8.8 high): two mons built from ONE moves list must not
+-- share it (battle spends PP in place on the record Mon.new keeps).
+do
+    local sharedMoves = { { id = "TACKLE", pp = 35 } }
+    local partyBefore = #game.save.party
+    framework.exports.givePokemon("TEST_PACK_BETA", 5, { moves = sharedMoves })
+    framework.exports.givePokemon("TEST_PACK_BETA", 5, { moves = sharedMoves })
+    local first = game.save.party[partyBefore + 1]
+    local second = game.save.party[partyBefore + 2]
+    expect(first and second, "two scripted gifts arrive")
+    expect(first.moves ~= sharedMoves and second.moves ~= first.moves,
+        "each gift gets its own move list")
+    first.moves[1].pp = 10
+    expectEqual(second.moves[1].pp, 35, "PP spent by one gift is not spent by the next")
+    expectEqual(sharedMoves[1].pp, 35, "the provider's spec is untouched")
+    for _ = 1, 2 do table.remove(game.save.party) end
+end
+
+-- 0.8.9 (REQUESTS 1290 / 1383): a CANCELLED battle (nil) is not a win.
+do
+    local cancelCo = coroutine.create(function()
+        helper({ vm = {} }, "trainer", "alpha_tester")
+    end)
+    expect(coroutine.resume(cancelCo), "trainer command yields before cancel")
+    expect(coroutine.resume(cancelCo, nil), "trainer command resumes on cancel")
+    expect(not framework.exports.helperComplete(provider, "trainer", "alpha_tester"),
+        "a cancelled one-time trainer is not marked done")
+end
+
 local trainerCo = coroutine.create(function()
     helper({ vm = {} }, "trainer", "alpha_tester")
 end)
@@ -1609,12 +1805,60 @@ expect(framework.exports.helperComplete(provider, "trade", "alpha_for_beta"),
     "trade completion is stored under provider save")
 expectEqual(game.save.tradeFlags[6], nil, "runtime trade flag does not leak")
 
+-- 0.8.9 trade guard on Expanded Species' own rows (REQUESTS 1290; ChatGPT 0.8.6 highs).
+do
+    local NpcTrade = require("src.core.gen2.NpcTrade")
+    local row = game.world.eventTables.trades[7]
+    expect(row and row.expandedSpeciesTrade, "custom trade row is installed")
+    local plain = { species = "TEST_PACK_BETA", level = 12, dvs = { 0x98, 0x88 } }
+    expectEqual(NpcTrade.check(row, plain), nil, "an ordinary mon of the asked species trades")
+    local lent = { species = "TEST_PACK_BETA", level = 12, dvs = { 0x98, 0x88 },
+        onLoanFrom = "larry" }
+    expectEqual(NpcTrade.check(row, lent), NpcTrade.DIALOG_WRONG,
+        "a lent mon (onLoanFrom) is refused, as the wrong one")
+    local reward = pokemon[row.get]
+    pokemon[row.get] = nil
+    expectEqual(NpcTrade.check(row, plain), NpcTrade.DIALOG_CANCEL,
+        "a reward whose pack is off is refused BEFORE the done flag is written")
+    pokemon[row.get] = reward
+    expectEqual(row.dialog, "TRADE_DIALOGSET_COLLECTOR",
+        "a trade with no dialog set uses a set the ROM has")
+end
+
 readyCallback({ game = game })
 expectEqual(#data.gen2Pokedex.newOrder, 260, "hot reload must not duplicate Pokedex rows")
 expectEqual(#data.gen2Pokedex.alphabeticalOrder, 260,
     "hot reload must not duplicate alphabetical rows")
 expectEqual(#game.world.eventTables.trades, 7,
     "hot reload must not duplicate custom trade rows")
+
+-- 0.8.9 (REQUESTS 1383, both reviewers): the hatch wrapper passes the world's fifth
+-- argument (landmark/time) through, and a Day-Care withdrawal keeps an individual form.
+if arg and arg[1] then
+    local Breeding = require("src.core.gen2.Breeding")
+    local originals = Breeding._expandedSpeciesFormOriginals
+    local realHatch, realWithdraw = originals.hatch, originals.withdraw
+    local seenWhere
+    originals.hatch = function(_, _, _, _, where) seenWhere = where; return nil end
+    originals.withdraw = function(_, save, which)
+        local slot = Breeding.side(save, which)
+        local mon = slot.mon
+        slot.mon = nil
+        return true, { species = mon.species, level = mon.level }, 100
+    end
+    readyCallback({ game = game })
+    local where = { landmark = 9, timeOfDay = "DAY" }
+    Breeding.hatch(data, { party = {} }, 1, nil, where)
+    expect(seenWhere == where, "hatch passes the landmark and time through")
+    local dcSave = { dayCare = { man = { mon = { species = "TEST_PACK_ALPHA",
+        level = 20, expandedForm = "winter" } }, lady = {} } }
+    local ok, rebuilt = Breeding.withdraw(data, dcSave, "man")
+    expect(ok and rebuilt, "Day-Care withdraw returns the mon")
+    expectEqual(rebuilt and rebuilt.expandedForm, "winter",
+        "a Day-Care stay keeps the individual form")
+    originals.hatch, originals.withdraw = realHatch, realWithdraw
+    readyCallback({ game = game })
+end
 
 print(string.format(
     "PASS: allocated %d custom Gen 2 species at IDs 252-260; trainer inserts cover first, middle and final positions",

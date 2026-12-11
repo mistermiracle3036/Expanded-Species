@@ -205,6 +205,12 @@ function game.world:startWildBattle(species, level)
     wildSpecies, wildLevel = species, level
     return true
 end
+-- 0.8.9: a real Gen 1 game has NO game.world (it is game.overworld); the callable
+-- facade is mod.world (engine mods/Loader.lua builds it; WorldAPI:startWildBattle).
+-- This harness used to stub game.world, which is how 0.8.8's "no active overworld"
+-- refusal on every Gen 1 call went unseen. The wild battle now reaches mod.world only.
+framework.world = { startWildBattle = game.world.startWildBattle }
+game.world.startWildBattle = nil
 framework.game = game
 events["game.ready"]({ game = game })
 
@@ -272,5 +278,22 @@ expect(shownText and shownText:find("\f", 1, true),
     "Gen 1 Guardian notice waits between pages")
 expect(not shownText:find("<NEXT>", 1, true),
     "Gen 1 Guardian notice never emits a ROM charmap token")
+
+-- 0.8.9 (REQUESTS 1383, ChatGPT 0.8.8 high): a NEW Gen 1 save has no `boxes` yet
+-- (SaveData seeds the old single `box` list). The guardian on save.created must not
+-- leave an empty outer table, or src.pokemon.Boxes.ensure never builds the twelve
+-- boxes and Bill's PC takes #nil on WITHDRAW / DEPOSIT.
+do
+    local fresh = { version = "red", player = { id = 1, name = "RED" },
+        party = {}, box = {}, pokedex = { seen = {}, owned = {} } }
+    events["save.created"]({ save = fresh })
+    local RealBoxes = require("src.pokemon.Boxes")
+    local ok, active = pcall(RealBoxes.active, fresh)
+    expect(ok and type(active) == "table",
+        "a new Gen 1 save still opens Bill's PC after the guardian ran")
+    if type(fresh.boxes) == "table" then
+        equal(#fresh.boxes, 12, "a Gen 1 save never gets an empty box list")
+    end
+end
 
 print("PASS: Gen 1 species schema, encounters, wild battles, gifts, and Guardian")
