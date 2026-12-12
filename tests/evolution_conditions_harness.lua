@@ -138,6 +138,8 @@ reg(species("TYPENULL", 772, { evolutions = { { method = ES, into = "SILVALLY" }
 reg(species("FUTUREMON", 900))
 reg(species("ODDMON", 901, { evolutions = { { method = ES, into = "FUTUREMON" } },
     evolutionConditions = { FUTUREMON = { notARealCondition = true } } }))
+vanilla("EEVEE", { "NORMAL" }, { { method = "EVOLVE_ITEM", into = "VAPOREON", item = "WATER_STONE" } })
+reg(species("LEAFEON", 470, { evolvesFrom = { { species = "EEVEE", method = "EVOLVE_ITEM", item = "LEAF_STONE" } } }))
 reg(species("WYRDEER", 899, { evolvesFrom = { { species = "AIPOM", conditions = { moveUses = { move = "PSYSHIELD_BASH", count = 3 } } } } }))
 reg(species("SHEDINJA", 292))
 reg(species("NINCADA", 290, { evolutions = { { method = "EVOLVE_LEVEL", into = "NINJASK", level = 20 } },
@@ -174,6 +176,11 @@ check("knowsMove: Aipom knowing Double Hit evolves", into(mon("AIPOM", 30, { mov
 check("Everstone stops it", into(mon("AIPOM", 30, { moves = { { id = "DOUBLE_HIT" } }, item = "EVERSTONE" })) == nil)
 check("not during a trade link", into(mon("AIPOM", 30, { moves = { { id = "DOUBLE_HIT" } } }), { link = true }) == nil)
 check("not from a stone's use", into(mon("AIPOM", 30, { moves = { { id = "DOUBLE_HIT" } } }), { force = true, item = "MOON_STONE" }) == nil)
+-- a stone evolution wired onto a vanilla prevo keeps the prevo's own rows
+check("EEVEE keeps Vaporeon and gains Leafeon", #data.pokemon.EEVEE.evolutions == 2)
+check("stone: Eevee + Leaf Stone becomes Leafeon", into(mon("EEVEE", 5), { force = true, item = "LEAF_STONE" }) == "LEAFEON")
+check("stone: Eevee + Water Stone still Vaporeon", into(mon("EEVEE", 5), { force = true, item = "WATER_STONE" }) == "VAPOREON")
+check("stone: levelling Eevee does not make Leafeon", into(mon("EEVEE", 50)) == nil)
 -- gender
 check("gender: male Combee stays", into(mon("COMBEE", 21)) == nil)
 check("gender: female Combee evolves at 21", into(mon("COMBEE", 21, { dvs = DVS_F })) == "VESPIQUEN")
