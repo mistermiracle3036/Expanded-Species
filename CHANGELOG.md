@@ -1,3 +1,18 @@
+## [0.9.0] — 2026-12-12
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.8.9 below, plus:
+
+### Added
+
+- **Fairy-type Pokemon keep their Fairy type.** Pokemon from the shared species list now carry their
+  real types, Fairy included: Sylveon is Fairy, Gardevoir is Psychic and Fairy. Crystal has no Fairy
+  type of its own, so Expanded Species adds it when the first such Pokemon loads. With Modern Battles
+  installed, Fairy has its full set of strengths and weaknesses. Without it, Fairy takes and deals
+  normal damage against every type. Either mod can load first.
+- **Pokemon you already have catch up.** A Ralts, Kirlia, Gardevoir, Azurill, Mawile or Togekiss
+  already in your party or PC gains its Fairy type the next time you load your game. Its level,
+  moves and stats stay exactly as they were.
+
 ## [0.8.9] — 2026-12-11
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.8.8 below, plus:

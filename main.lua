@@ -1,4 +1,4 @@
-local VERSION = "0.8.9"
+local VERSION = "0.9.0"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -1293,6 +1293,30 @@ return function(mod, opts)
         mon.expandedSpecies = marker
     end
 
+    -- 0.9.0 (REQUESTS 2485): a saved mon keeps the types it was made with
+    -- (src/battle/gen2/Mon.lua copies def.types; Modern-Battles' Fairy.refresh
+    -- exists for the same reason). Six catalog species landed with pre-Fairy
+    -- types and now carry their real ones, so bring a saved mon up to its
+    -- species' Fairy typing. Only ever ADDS Fairy, only for a mod-added
+    -- species, only with no form; stats, moves and DVs are untouched.
+    local function refreshFairyTypes(mon, pokemon)
+        if type(mon) ~= "table" or type(mon.species) ~= "string" then return end
+        if mon.expandedForm ~= nil then return end
+        local definition = pokemon and pokemon[mon.species]
+        if not (definition and isCustomSpecies(definition)
+                and type(definition.types) == "table") then return end
+        local wantsFairy, hasFairy = false, false
+        for _, typeId in ipairs(definition.types) do
+            if typeId == "FAIRY" then wantsFairy = true end
+        end
+        for _, typeId in ipairs(type(mon.types) == "table" and mon.types or {}) do
+            if typeId == "FAIRY" then hasFairy = true end
+        end
+        if not wantsFairy or hasFairy then return end
+        mon.types = {}
+        for i, typeId in ipairs(definition.types) do mon.types[i] = typeId end
+    end
+
     local function eachActiveSaveMon(save, fn)
         if type(save) ~= "table" or type(fn) ~= "function" then return end
         for index, mon in ipairs(save.party or {}) do
@@ -1743,6 +1767,7 @@ return function(mod, opts)
         local restored = restoreAvailable(save, pokemon, guardian)
         eachActiveSaveMon(save, function(mon)
             stampOwnedMon(mon, pokemon, guardian.catalog)
+            refreshFairyTypes(mon, pokemon)
         end)
         guardian.profile = currentProfile
         return {
@@ -3362,6 +3387,63 @@ return function(mod, opts)
         return speciesPreflight(providerMod, definition, activeGeneration())
     end
 
+    -- 0.9.0 (REQUESTS 2485; exchange/CONTRACTS.md "FAIRY type registration").
+    -- Developer 2026-12-12: "keep fairy types we shouldn't ever change that".
+    -- Catalog definitions carry their real Gen 6+ types, so a species may name
+    -- FAIRY. The engine has none: a pokemon's `types` are ids into type_chart
+    -- (src/mods/Schemas.lua R.pokemon), checked after the merge, and an id
+    -- nobody registered is a load error for an api-2 mod. So before such a
+    -- species registers, make sure FAIRY exists -- the same guarded step
+    -- Modern Battles takes (Modern-Battles/lib/rules/fairy.lua Fairy.install):
+    --   absent  -> register it; on Gen 2 also take the first free type byte
+    --              in 28-255 and record it in constants "types" (a Gen 2-only
+    --              key; Gen 1 has no type-byte map, so no index there)
+    --   present -> carry an identical copy, so this carrier can be rolled back
+    --              alone and the type survives (the registerShared rule)
+    -- Matchups are NOT ours: without Modern Battles every FAIRY matchup is
+    -- neutral (TypeChart.effectiveness defaults to 10 for an unknown row).
+    local function ensureTypesRegistered(providerMod, record, generation)
+        local needsFairy = false
+        for _, typeId in ipairs(type(record.types) == "table" and record.types or {}) do
+            if typeId == "FAIRY" then needsFairy = true end
+        end
+        if not needsFairy then return true end
+        local content = providerMod.content
+        local chart = content and content.type_chart
+        if not (type(chart) == "table" and type(chart.get) == "function"
+                and type(chart.register) == "function") then
+            return false, "FAIRY needs the type_chart registry"
+        end
+        local existing = chart:get("FAIRY")
+        if existing ~= nil then
+            if type(chart.override) == "function" then
+                chart:override("FAIRY", copy(existing))
+            end
+            return true
+        end
+        local index
+        local constants = content.constants
+        if generation ~= 1 and type(constants) == "table"
+                and type(constants.get) == "function" then
+            local used = {}
+            for _, byte in pairs(constants:get("types") or {}) do used[byte] = true end
+            if type(chart.each) == "function" then
+                for _, typeRecord in chart:each() do
+                    if type(typeRecord) == "table" and typeRecord.index then
+                        used[typeRecord.index] = true
+                    end
+                end
+            end
+            for candidate = 28, 255 do
+                if not used[candidate] then index = candidate; break end
+            end
+            if not index then return false, "no free type byte from 28 to 255 for FAIRY" end
+        end
+        chart:register("FAIRY", { name = "FAIRY", category = "special", index = index })
+        if index then constants:patch("types", { FAIRY = index }) end
+        return true
+    end
+
     function API.register(providerMod, definition)
         local registry = providerMod
             and providerMod.content
@@ -3375,6 +3457,7 @@ return function(mod, opts)
             .. issueText(report.errors))
         local record = normalizeForRegistration(providerMod, report.definition,
             generation)
+        assert(ensureTypesRegistered(providerMod, record, generation))
         registry:register(record.id, record)
         return record
     end
@@ -3406,6 +3489,10 @@ return function(mod, opts)
         end
         local record = normalizeForRegistration(providerMod, report.definition,
             generation)
+        local typesOk, typesWhy = ensureTypesRegistered(providerMod, record, generation)
+        if not typesOk then
+            return nil, ("%s not registered: %s"):format(record.id, typesWhy)
+        end
         -- 0.8.2 (REQUESTS 131): the catalog's `cryBase` becomes an engine
         -- derived cry, { base = <vanilla cry> } (src/core/Sound.lua
         -- resolveCry; R.cries is the same on v0.3.51 and v0.3.85). Without
