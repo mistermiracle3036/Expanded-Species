@@ -1,4 +1,4 @@
-local VERSION = "0.10.0"
+local VERSION = "0.10.1"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -4597,6 +4597,60 @@ return function(mod, opts)
         return true
     end
     API.evolutionConditionsMet = evolutionConditionsMet
+
+    -- 0.10.1: form changes that alter stats (developer 2026-12-12, Desk key species-118-deoxys-forms:
+    -- "Real forms, can change"). Each form is its own species record with its own stats; a change swaps
+    -- the species inside one group and rebuilds the record the way Evolution.apply does
+    -- (src/core/gen2/Evolution.lua): same level, experience, DVs, stat experience, moves, item,
+    -- friendship, nickname and catch data, stats recomputed, HP kept as damage taken. It is NOT an
+    -- evolution: no pokemon.evolved event and no Pokedex entry beyond seen/caught of the new form.
+    -- WHAT triggers it in the world is the developer's (a Desk card); this is the mechanism only.
+    API.FORM_GROUPS = {
+        DEOXYS = { "DEOXYS", "DEOXYS_ATTACK", "DEOXYS_DEFENSE", "DEOXYS_SPEED" },
+    }
+    local function formGroupOf(speciesId)
+        for group, members in pairs(API.FORM_GROUPS) do
+            for _, id in ipairs(members) do
+                if id == speciesId then return group, members end
+            end
+        end
+        return nil
+    end
+    API.formGroupOf = formGroupOf
+
+    -- -> the rebuilt record (the caller puts it where the old one was), or nil, why
+    function API.changeSpeciesForm(data, mon, toSpecies)
+        if type(mon) ~= "table" or mon.isEgg then return nil, "not a Pokemon" end
+        local group = formGroupOf(mon.species)
+        if not group or formGroupOf(toSpecies) ~= group then return nil, "not the same form group" end
+        if toSpecies == mon.species then return nil, "already that form" end
+        local def = data and data.pokemon and data.pokemon[toSpecies]
+        if not def then return nil, toSpecies .. " is not loaded" end
+        local okM, Mon = pcall(require, "src.battle.gen2.Mon")
+        local okE, Evolution = pcall(require, "src.core.gen2.Evolution")
+        if not (okM and okE) then return nil, "no Gen 2 Mon" end
+        local level = mon.level or 1
+        local stats = Mon.stats(def.baseStats, mon.dvs, level, mon.statExp)
+        local previousMax = mon.maxHp or (mon.stats and mon.stats.hp) or stats.hp
+        local hp = math.max(0, math.min(stats.hp, (mon.hp or previousMax) + (stats.hp - previousMax)))
+        local changed = Mon.new(data, toSpecies, level, {
+            dvs = mon.dvs, statExp = mon.statExp, moves = mon.moves, hp = hp, item = mon.item,
+            happiness = mon.happiness, nickname = Evolution.keptNickname(data, mon),
+        })
+        if not changed then return nil, "Mon.new refused " .. toSpecies end
+        for key, value in pairs(mon) do
+            if Evolution.MON_FIELDS[key] == nil then changed[key] = value end
+        end
+        changed.experience = mon.experience
+        changed.status = mon.status
+        changed.caughtLevel, changed.caughtTime = mon.caughtLevel, mon.caughtTime
+        changed.caughtLocation, changed.caughtByGender = mon.caughtLocation, mon.caughtByGender
+        local game = liveGame()
+        if game and game.save and type(Evolution.markPokedex) == "function" then
+            pcall(Evolution.markPokedex, game.save, toSpecies)
+        end
+        return changed
+    end
 
     wrapHook("evolution.check", function(next_, data, mon, entry, ctx, ...)
         if type(entry) == "table" and entry.method == ES_EVOLVE and type(mon) == "table" then

@@ -1,3 +1,13 @@
+## [0.10.1] — 2026-12-12
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.10.0 below, plus:
+
+### Added
+
+- **Deoxys can change Forme.** Attack, Defense and Speed Forme are real forms with their own stats.
+  Changing Forme keeps the Pokemon's level, moves, held item and friendship. Where and how you change
+  it in Crystal is still being decided.
+
 ## [0.10.0] — 2026-12-12
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.9.0 below, plus:

@@ -142,6 +142,8 @@ vanilla("EEVEE", { "NORMAL" }, { { method = "EVOLVE_ITEM", into = "VAPOREON", it
 reg(species("LEAFEON", 470, { evolvesFrom = { { species = "EEVEE", method = "EVOLVE_ITEM", item = "LEAF_STONE" } } }))
 reg(species("WYRDEER", 899, { evolvesFrom = { { species = "AIPOM", conditions = { moveUses = { move = "PSYSHIELD_BASH", count = 3 } } } } }))
 reg(species("SHEDINJA", 292))
+reg(species("DEOXYS", 386, { baseStats = { hp = 50, attack = 150, defense = 50, speed = 150, specialAttack = 150, specialDefense = 50 } }))
+reg(species("DEOXYS_DEFENSE", 386, { baseStats = { hp = 50, attack = 70, defense = 160, speed = 90, specialAttack = 70, specialDefense = 160 } }))
 reg(species("NINCADA", 290, { evolutions = { { method = "EVOLVE_LEVEL", into = "NINJASK", level = 20 } },
     evolutionShed = { into = "SHEDINJA", when = "NINJASK" } }))
 
@@ -249,6 +251,21 @@ if okMon then
     check("shed: a full party, no Shedinja, ball kept", #game.save.party == 6 and game.save.inventory.POKE_BALL == 1)
 else
     print("NOT RUN shed cases (src.battle.gen2.Mon did not load)")
+end
+
+-- form change (0.10.1): Deoxys swaps species inside its group, stats rebuilt, nothing else lost
+if okMon then
+    local Mon = require("src.battle.gen2.Mon")
+    local dx = Mon.new(data, "DEOXYS", 50, { dvs = DVS, moves = { { id = "SCRATCH", pp = 35, maxPp = 35 } }, item = "LEFTOVERS", happiness = 99 })
+    dx.experience = 125000; dx.hp = dx.hp - 10; dx.customField = "kept"
+    local def = api.changeSpeciesForm(data, dx, "DEOXYS_DEFENSE")
+    check("form change: Deoxys becomes Defense Forme", def and def.species == "DEOXYS_DEFENSE")
+    check("form change: Defense stat rises, Attack falls", def and def.stats.defense > dx.stats.defense and def.stats.attack < dx.stats.attack)
+    check("form change: level, exp, moves, item, friendship kept", def and def.level == 50 and def.experience == 125000
+        and def.moves[1].id == "SCRATCH" and def.item == "LEFTOVERS" and def.happiness == 99 and def.customField == "kept")
+    check("form change: damage taken is kept", def and (def.stats.hp - def.hp) == 10)
+    check("form change: not into another group", api.changeSpeciesForm(data, dx, "VESPIQUEN") == nil)
+    check("form change: not from outside a group", api.changeSpeciesForm(data, mon("COMBEE", 5), "DEOXYS") == nil)
 end
 
 print(failures == 0 and "ALL PASS" or (failures .. " FAILED"))
