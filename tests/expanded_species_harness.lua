@@ -59,6 +59,8 @@ function framework.hooks:wrap(hookName, callback)
         spriteHook = callback
     elseif hookName == "pokemon.icon" then
         iconHook = callback
+    elseif hookName == "evolution.check" then
+        -- 0.10.0: EVOLVE_ES conditions (tests/evolution_conditions_harness.lua covers them)
     else
         fail("unexpected framework hook " .. tostring(hookName))
     end

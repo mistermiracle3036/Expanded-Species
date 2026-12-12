@@ -1,3 +1,29 @@
+## [0.10.0] — 2026-12-12
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.9.0 below, plus:
+
+### Added
+
+- **Pokemon evolve the way they do in the newer games.** Combee becomes Vespiquen only if it is
+  female, and Burmy turns into Wormadam or Mothim depending on its gender. Amaura and Rockruff evolve
+  at night or by day. Mantyke needs a Remoraid in the party and Pancham needs a Dark-type partner.
+  Sliggoo waits for rain on the map; the rain comes from Johto Seasons, so without Seasons Sliggoo
+  never evolves. Steenee, Bonsly and Mime Jr. evolve once they know the right move.
+- **Older Pokemon get their newer evolutions.** Aipom, Yanma, Lickitung, Tangela, Piloswine,
+  Girafarig and Dunsparce evolve when they know the right move, and Eevee becomes Sylveon. Each new
+  form appears once a mod that carries it is installed.
+- **Nincada leaves a Shedinja behind.** When Nincada becomes Ninjask with a free party slot and a
+  Poke Ball in the Bag, a Shedinja joins your party and the ball is used up.
+- **Wurmple's two branches.** Each Wurmple becomes Silcoon or Cascoon, and the same Wurmple always
+  picks the same one.
+
+### Fixed
+
+- Piplup evolves into Prinplup at level 16.
+- Feebas, Roselia, Floette, Minccino, Lampent, Karrablast and Shelmet no longer use a made-up
+  stand-in evolution. Their real evolutions use items (Prism Scale, Shiny Stone, Dusk Stone and the
+  Link Cable) that come from Modern Battles.
+
 ## [0.9.0] — 2026-12-12
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.8.9 below, plus:

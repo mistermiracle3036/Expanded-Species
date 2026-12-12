@@ -1,4 +1,4 @@
-local VERSION = "0.9.0"
+local VERSION = "0.10.0"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -798,6 +798,11 @@ local function normalizeForRegistration(providerMod, definition, generation)
         -- provider metadata in expandedSpecies, but write only Gen 1's
         -- supported species shape into the shared registry.
         record.levelMoves = nil
+        -- 0.10.0: Gen 2's evolution conditions (EVOLVE_ES) have no Gen 1 seam; the rows
+        -- themselves go through GEN1_EVOLUTION_METHODS, which skips EVOLVE_ES with a warning.
+        record.evolutionConditions = nil
+        record.evolvesFrom = nil
+        record.evolutionShed = nil
         record.picSize = nil
         record.growthRateId = nil
         record.gender = nil
@@ -3444,6 +3449,62 @@ return function(mod, opts)
         return true
     end
 
+    -- 0.10.0 (developer 2026-12-12, relayed by TMC Checker 5.0): "never again do evolution
+    -- replacements it should be actually how it works in games, if we need to add something we
+    -- add it". The engine's evolution rows carry only method/into/level/item/time/comparison
+    -- (engine v0.4.10 src/mods/Schemas.lua R.pokemon gen2Fields, a strict nested record), so the
+    -- real conditions ride beside them:
+    --   evolutions = { { method = "EVOLVE_ES", into = "X", level = 20 } }
+    --   evolutionConditions = { X = { gender = "female", time = "night", ... } }   -- top level
+    -- EVOLVE_ES is a level-up evolution (the after-battle sweep and Rare Candy; never a stone or a
+    -- trade). Its registry check refuses on its own; the real decision is made in the
+    -- evolution.check hook (src/core/gen2/Evolution.lua Evolution.check), which is handed `data`.
+    -- Item evolutions (stones, held items, trade items) are Modern Battles' (lib/rules/gap_items.lua).
+    -- A species added to a VANILLA prevo's line says so on itself:
+    --   evolvesFrom = { { species = "AIPOM", method = "EVOLVE_ES", conditions = { knowsMove = "DOUBLE_HIT" } } }
+    -- and is wired into the prevo's evolutions when it registers (Gen 2 only).
+    local ES_EVOLVE = "EVOLVE_ES"
+    local function ensureEvolutionSupport(providerMod, record, generation)
+        if generation == 1 then return true end
+        local content = providerMod.content
+        local needs = type(record.evolvesFrom) == "table" and #record.evolvesFrom > 0
+        for _, row in ipairs(type(record.evolutions) == "table" and record.evolutions or {}) do
+            if type(row) == "table" and row.method == ES_EVOLVE then needs = true end
+        end
+        if not needs then return true end
+        local methods = content and content.evolution_methods
+        if not (type(methods) == "table" and type(methods.get) == "function") then
+            return false, "evolution conditions need the evolution_methods registry"
+        end
+        local method = { check = function() return false, "needs Expanded Species" end }
+        if methods:get(ES_EVOLVE) == nil then
+            methods:register(ES_EVOLVE, method)
+        elseif type(methods.override) == "function" then
+            methods:override(ES_EVOLVE, method)
+        end
+        local pokemon = content.pokemon
+        for _, from in ipairs(type(record.evolvesFrom) == "table" and record.evolvesFrom or {}) do
+            local prevo = type(from) == "table" and type(from.species) == "string"
+                and pokemon:get(from.species) or nil
+            if prevo and type(pokemon.patch) == "function" then
+                local rows, row = {}, {
+                    method = from.method or ES_EVOLVE, into = record.id,
+                    level = from.level, item = from.item, time = from.time,
+                }
+                for _, old in ipairs(type(prevo.evolutions) == "table" and prevo.evolutions or {}) do
+                    if old.into ~= record.id then rows[#rows + 1] = copy(old) end
+                end
+                rows[#rows + 1] = row
+                local patch = { evolutions = rows }
+                if type(from.conditions) == "table" then
+                    patch.evolutionConditions = { [record.id] = copy(from.conditions) }
+                end
+                pokemon:patch(from.species, patch)
+            end
+        end
+        return true
+    end
+
     function API.register(providerMod, definition)
         local registry = providerMod
             and providerMod.content
@@ -3459,6 +3520,7 @@ return function(mod, opts)
             generation)
         assert(ensureTypesRegistered(providerMod, record, generation))
         registry:register(record.id, record)
+        assert(ensureEvolutionSupport(providerMod, record, generation))
         return record
     end
 
@@ -3522,11 +3584,15 @@ return function(mod, opts)
         if current == nil then
             registry:register(record.id, record)
             shareCry()
+            local evoOk, evoWhy = ensureEvolutionSupport(providerMod, record, generation)
+            if not evoOk then return nil, ("%s: %s"):format(record.id, evoWhy) end
             return record, "registered"
         end
         if sameSpeciesData(current, record) then
             registry:override(record.id, record)
             shareCry()
+            local evoOk, evoWhy = ensureEvolutionSupport(providerMod, record, generation)
+            if not evoOk then return nil, ("%s: %s"):format(record.id, evoWhy) end
             return record, "shared"
         end
         local holder = type(current.expandedSpecies) == "table"
@@ -4425,6 +4491,168 @@ return function(mod, opts)
         world:showText(table.concat(pages, "\f"))
         return true
     end
+
+    -- 0.10.0: the conditions an EVOLVE_ES row needs, read in the evolution.check hook.
+    -- Every condition must hold; an unknown one refuses (a newer definition on an older
+    -- runtime must not evolve on a half-read rule). See ensureEvolutionSupport.
+    local function isNightTime(timeOfDay)
+        return timeOfDay == "NITE" or timeOfDay == "NITE_F" or timeOfDay == "night"
+    end
+    local function partyOf(game)
+        return game and game.save and game.save.party or {}
+    end
+    local function overworldWeather()
+        -- exchange/CONTRACTS.md "Battle weather from the map": Johto Seasons' storm on this map
+        -- right now, nil without Seasons or on a clear day. Ungated, through pcall.
+        for _, id in ipairs({ "seasons", "seasonprobe" }) do
+            local other = type(mod.find) == "function" and mod.find(id) or nil
+            local fn = other and other.exports and other.exports.battle_weather
+            if type(fn) == "function" then
+                local ok, weather = pcall(fn)
+                if ok then return weather end
+            end
+        end
+        return nil
+    end
+    -- Wurmple's real split reads a hidden number fixed when the Pokemon is made (its
+    -- personality value). Gen 2 keeps none, so the hidden number is its DVs, which are also
+    -- fixed at birth and never shown: the same Wurmple always takes the same branch.
+    local function hiddenHalf(mon)
+        local dv = type(mon.dvs) == "table" and mon.dvs or {}
+        local value = (((dv.attack or 0) * 16 + (dv.defense or 0)) * 16 + (dv.speed or 0)) * 16
+            + (dv.special or 0)
+        return (value % 10) < 5 and "low" or "high"
+    end
+    local CONDITIONS = {
+        minHappiness = function(want, mon) return (mon.happiness or 0) >= want end,
+        time = function(want, _, ctx)
+            local night = isNightTime(ctx.timeOfDay)
+            if want == "night" then return night end
+            if want == "day" then return not night end
+            return false
+        end,
+        gender = function(want, mon, _, data)
+            local ok, Breeding = pcall(require, "src.core.gen2.Breeding")
+            return ok and Breeding.genderOf(data, mon) == want
+        end,
+        knowsMove = function(want, mon)
+            for _, move in ipairs(type(mon.moves) == "table" and mon.moves or {}) do
+                local id = type(move) == "table" and move.id or move
+                if id == want then return true end
+            end
+            return false
+        end,
+        knowsMoveType = function(want, mon, _, data)
+            local moves = data and data.moves or {}
+            for _, move in ipairs(type(mon.moves) == "table" and mon.moves or {}) do
+                local id = type(move) == "table" and move.id or move
+                if moves[id] and moves[id].type == want then return true end
+            end
+            return false
+        end,
+        partySpecies = function(want, mon, _, _, game)
+            for _, other in ipairs(partyOf(game)) do
+                if other ~= mon and not other.isEgg and other.species == want then return true end
+            end
+            return false
+        end,
+        partyType = function(want, mon, _, data, game)
+            for _, other in ipairs(partyOf(game)) do
+                local def = other ~= mon and not other.isEgg and data.pokemon[other.species]
+                for _, typeId in ipairs(def and def.types or {}) do
+                    if typeId == want then return true end
+                end
+            end
+            return false
+        end,
+        weather = function(want)
+            local now = overworldWeather()
+            for _, w in ipairs(type(want) == "table" and want or { want }) do
+                if now == w then return true end
+            end
+            return false
+        end,
+        hiddenHalf = function(want, mon) return hiddenHalf(mon) == want end,
+        moveUses = function(want, mon)
+            local used = type(mon.expandedSpeciesMoveUses) == "table" and mon.expandedSpeciesMoveUses or {}
+            return type(want) == "table" and (used[want.move] or 0) >= (want.count or 1)
+        end,
+    }
+    local function evolutionConditionsMet(data, mon, entry, ctx, game)
+        ctx = ctx or {}
+        -- EvolveAfterBattle's gates for a level-up evolution: nothing during a link, nothing
+        -- while a stone is being used, the level, and the Everstone.
+        if ctx.link then return false, "linked" end
+        if ctx.force then return false, "forced" end
+        if (mon.level or 1) < (entry.level or 0) then return false, "level" end
+        if mon.item == "EVERSTONE" then return false, "everstone" end
+        local def = data and data.pokemon and data.pokemon[mon.species]
+        local all = def and type(def.evolutionConditions) == "table" and def.evolutionConditions or {}
+        for key, want in pairs(type(all[entry.into]) == "table" and all[entry.into] or {}) do
+            local test = CONDITIONS[key]
+            if not test then return false, "unknown condition " .. tostring(key) end
+            local ran, met = pcall(test, want, mon, ctx, data, game)
+            if not (ran and met) then return false, key end
+        end
+        return true
+    end
+    API.evolutionConditionsMet = evolutionConditionsMet
+
+    wrapHook("evolution.check", function(next_, data, mon, entry, ctx, ...)
+        if type(entry) == "table" and entry.method == ES_EVOLVE and type(mon) == "table" then
+            return (evolutionConditionsMet(data, mon, entry, ctx, liveGame())) and true or false
+        end
+        return next_(data, mon, entry, ctx, ...)
+    end)
+
+    -- Stantler's Wyrdeer line counts a move's uses (moveUses). Only moves some evolution
+    -- counts are tracked, only on the player's side, on the party record itself (the battle's
+    -- player mon is the party table: src/battle/gen2/Battle.lua self.player = self.party[i]).
+    onEvent("battle.move_used", function(payload)
+        local user, game = payload and payload.user, liveGame()
+        if type(user) ~= "table" or payload.side ~= "player" or not (game and game.data) then return end
+        local def = game.data.pokemon and game.data.pokemon[user.species]
+        for _, conds in pairs(def and type(def.evolutionConditions) == "table" and def.evolutionConditions or {}) do
+            local want = type(conds) == "table" and conds.moveUses
+            if type(want) == "table" and want.move == payload.moveId then
+                user.expandedSpeciesMoveUses = type(user.expandedSpeciesMoveUses) == "table"
+                    and user.expandedSpeciesMoveUses or {}
+                user.expandedSpeciesMoveUses[want.move] = (user.expandedSpeciesMoveUses[want.move] or 0) + 1
+                return
+            end
+        end
+    end)
+
+    -- Nincada's shed: when it evolves into the row named by evolutionShed.when, a second
+    -- Pokemon (Shedinja) appears in the party if there is room and a Poke Ball in the bag,
+    -- which is used up. It keeps Nincada's level, DVs, stat experience and moves, and holds
+    -- nothing (Gen 3+ shedding).
+    onEvent("pokemon.evolved", function(payload)
+        local game = liveGame()
+        local data, save = game and game.data, game and game.save
+        local evolved = payload and payload.mon
+        local fromDef = data and data.pokemon and data.pokemon[payload and payload.fromSpecies]
+        local shed = fromDef and type(fromDef.evolutionShed) == "table" and fromDef.evolutionShed
+        if not (shed and evolved and save and payload.toSpecies == shed.when) then return end
+        local party = save.party or {}
+        local ball = shed.ball or "POKE_BALL"
+        save.inventory = save.inventory or {}
+        if #party >= 6 or (save.inventory[ball] or 0) < 1 or not data.pokemon[shed.into] then return end
+        local okM, Mon = pcall(require, "src.battle.gen2.Mon")
+        if not okM then return end
+        local moves = {}
+        for i, move in ipairs(evolved.moves or {}) do moves[i] = copy(move) end
+        local shell = Mon.new(data, shed.into, evolved.level or 1, {
+            dvs = copy(evolved.dvs), statExp = copy(evolved.statExp), moves = moves,
+        })
+        if not shell then return end
+        local left = save.inventory[ball] - 1
+        save.inventory[ball] = left > 0 and left or nil
+        party[#party + 1] = shell
+        save.party = party
+        local okE, Evolution = pcall(require, "src.core.gen2.Evolution")
+        if okE and type(Evolution.markPokedex) == "function" then pcall(Evolution.markPokedex, save, shed.into) end
+    end)
 
     onEvent("save.created", function(context)
         guardianPass(context and context.save, liveGame())
