@@ -233,4 +233,43 @@ do
     check("save: a boxed mon is settled too", boxed.level == 20 and boxed.experience == F.expForLevel(20))
 end
 
+-- 5. Base experience above 255 (0.10.3, Desk base-exp-2551): registers 255, plays baseExpFull
+for _, gen in ipairs({ 2, 1 }) do
+    GameVersion.set(gen == 2 and "crystal" or "red")
+    local w = world(gen)
+    local _, api = loadCopy(w, "expanded_species", false)
+    local def = species("AUDINO", 531, gen == 2 and "GROWTH_MEDIUM_FAST" or "GROWTH_MEDIUM_FAST")
+    def.baseExp, def.baseExpFull = 255, 390
+    local ok, why = pcall(api.registerShared, makeMod(w, "indigo_conference"), def)
+    local registered = w.pokemon:get("AUDINO")
+    check("Gen " .. gen .. ": a baseExpFull species registers at 255", ok and registered and registered.baseExp == 255)
+    if not ok then print("  " .. tostring(why)) end
+    local merged = {}
+    for k, v in pairs(registered or {}) do merged[k] = v end
+    local plain = { id = "SHUCKLE2", dex = 702, baseExp = 100, baseExpFull = 900 }
+    local vanilla = { id = "CHANSEY", dex = 113, baseExp = 255, baseExpFull = 395 }
+    local game = { data = { pokemon = { AUDINO = merged, CHANSEY = vanilla } }, save = { modData = {}, party = {}, boxes = {} } }
+    w.emit("mods.loaded", { data = game.data })
+    w.emit("game.ready", { game = game })
+    check("Gen " .. gen .. ": the merged species plays 390", merged.baseExp == 390)
+    check("Gen " .. gen .. ": a vanilla species is left alone", vanilla.baseExp == 255)
+    w.emit("game.ready", { game = game })
+    check("Gen " .. gen .. ": applying twice changes nothing", merged.baseExp == 390)
+    if gen == 2 then
+        local okMon, Mon = pcall(require, "src.battle.gen2.Mon")
+        if okMon then
+            -- 390 * 50 / 7 = 2785 (255 gave 1821)
+            check("engine Mon: a level-50 Audino gives 2,785 exp", Mon.experienceGain(merged, 50, 1, false) == 2785)
+        end
+    else
+        local okE, Experience = pcall(require, "src.battle.Experience")
+        if okE then
+            check("engine Experience: Gen 1 level-50 Audino gives 2,785 exp",
+                Experience.gainFor(merged, 50, false, 1, false, nil) == 2785)
+        else
+            print("SKIP engine Experience: " .. tostring(Experience))
+        end
+    end
+end
+
 os.exit(failures == 0 and 0 or 1)

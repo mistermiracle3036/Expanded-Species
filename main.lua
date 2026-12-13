@@ -1,4 +1,4 @@
-local VERSION = "0.10.2"
+local VERSION = "0.10.3"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -1371,6 +1371,29 @@ return function(mod, opts)
             if total >= floor and total < nextFloor then return end
         end
         mon[field] = floor
+    end
+
+    -- 0.10.3 (REQUESTS 2551; developer via the Desk 2026-12-12, key base-exp-2551: "Newer games' numbers"):
+    -- 74 catalog species give more base experience in the current games than a byte holds. The
+    -- registration schema caps baseExp at 255 (engine src/mods/Schemas.lua R.pokemon), so a definition
+    -- registers 255 and carries the real number as baseExpFull. Once the merge is done, the merged
+    -- species takes baseExpFull. The experience formulas read baseExp with no byte limit (Gen 2
+    -- src/battle/gen2/Mon.lua experienceGain, Gen 1 src/battle/Experience.lua gainFor). Only a
+    -- mod-added species, only an integer above its baseExp; idempotent.
+    local function applyFullBaseExp(data)
+        local pokemon = data and data.pokemon
+        if type(pokemon) ~= "table" then return 0 end
+        local applied = 0
+        for _, definition in pairs(pokemon) do
+            if type(definition) == "table" and isCustomSpecies(definition) then
+                local full = definition.baseExpFull
+                if type(full) == "number" and full % 1 == 0 and full > (tonumber(definition.baseExp) or 0) then
+                    definition.baseExp = full
+                    applied = applied + 1
+                end
+            end
+        end
+        return applied
     end
 
     local function eachActiveSaveMon(save, fn)
@@ -4837,6 +4860,7 @@ return function(mod, opts)
     onEvent("game.ready", function(context)
         local game = context and context.game or mod.game
         state.activeGame = game
+        applyFullBaseExp(game and game.data)
         reconcile(game)
         if isGen2() then
             installFormBridge()

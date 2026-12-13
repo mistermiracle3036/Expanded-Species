@@ -1,3 +1,13 @@
+## [0.10.3] — 2026-12-12
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.10.2 below, plus:
+
+### Changed
+
+- **Strong Pokemon give the experience they give in the newer games.** 74 added Pokemon were held
+  at 255 base experience, the most Crystal's own Pokemon give. They now use their real number, up
+  to Audino's 390, so beating them is worth up to about one and a half times as much.
+
 ## [0.10.2] — 2026-12-12
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.10.1 below, plus:
