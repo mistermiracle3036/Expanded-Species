@@ -1,3 +1,6 @@
 tests/expanded_species_harness.lua
 tests/expanded_species_gen1_harness.lua
 tests/shared_runtime_harness.lua
+tests/gift_box_harness.lua
+tests/fairy_type_harness.lua
+tests/evolution_conditions_harness.lua
