@@ -1,3 +1,18 @@
+## [0.10.2] — 2026-12-12
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.10.1 below, plus:
+
+### Added
+
+- **Two more experience curves, as in the newer games.** Altaria, Anorith and Clamperl level on the
+  Erratic curve and reach level 100 at 600,000 experience. Breloom, Corphish and Drifloon level on
+  the Fluctuating curve and need 1,640,000.
+
+### Fixed
+
+- **A saved Pokemon keeps its level.** A Pokemon whose species moved onto a new curve stays at the
+  level it had. Its experience is set to the start of that level.
+
 ## [0.10.1] — 2026-12-12
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.10.0 below, plus:

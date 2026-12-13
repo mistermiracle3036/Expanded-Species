@@ -1,4 +1,4 @@
-local VERSION = "0.10.1"
+local VERSION = "0.10.2"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -105,6 +105,30 @@ local GEN1_GROWTH_RATES = {
     GROWTH_MEDIUM_SLOW = "MEDIUM_SLOW",
     GROWTH_FAST = "FAST",
     GROWTH_SLOW = "SLOW",
+    -- 0.10.2 (REQUESTS 2551): Gen 1 knows the two slightly curves by these names
+    -- (engine src/pokemon/Growth.lua CURVES); the two below are registered by this runtime.
+    GROWTH_SLIGHTLY_FAST = "SLIGHTLY_FAST",
+    GROWTH_SLIGHTLY_SLOW = "SLIGHTLY_SLOW",
+    GROWTH_ERRATIC = "ERRATIC",
+    GROWTH_FLUCTUATING = "FLUCTUATING",
+}
+
+-- 0.10.2 (REQUESTS 2551; developer 2026-12-12: ported Pokemon work as in the real games): the two
+-- experience curves Gen 3 added, which neither cart has. Total experience to BE level n, every
+-- step floored, as the games compute them (600,000 and 1,640,000 at level 100). Keyed without the
+-- GROWTH_ prefix: Gen 2 registers GROWTH_ERRATIC, Gen 1 ERRATIC (GEN1_GROWTH_RATES above).
+local ES_GROWTH_CURVES = {
+    ERRATIC = function(n)
+        if n < 50 then return math.floor(n * n * n * (100 - n) / 50) end
+        if n < 68 then return math.floor(n * n * n * (150 - n) / 100) end
+        if n < 98 then return math.floor(n * n * n * math.floor((1911 - 10 * n) / 3) / 500) end
+        return math.floor(n * n * n * (160 - n) / 100)
+    end,
+    FLUCTUATING = function(n)
+        if n < 15 then return math.floor(n * n * n * (math.floor((n + 1) / 3) + 24) / 50) end
+        if n < 36 then return math.floor(n * n * n * (n + 14) / 50) end
+        return math.floor(n * n * n * (math.floor(n / 2) + 32) / 50)
+    end,
 }
 
 local function isInteger(value)
@@ -1322,6 +1346,33 @@ return function(mod, opts)
         for i, typeId in ipairs(definition.types) do mon.types[i] = typeId end
     end
 
+    -- 0.10.2 (REQUESTS 2551): catalog 2026-12-12.29 put 37 species on their real curves
+    -- (Erratic, Fluctuating). A saved mon keeps its experience total, which on the new curve can
+    -- name another level. Keep the level the player saw and set experience to that level's floor
+    -- (Gen 2 mon.experience, Gen 1 mon.exp). Only a mod-added species, never an egg, only when the
+    -- total does not fit the level; level, stats, moves and DVs are untouched.
+    local function settleExperience(mon, data)
+        if type(mon) ~= "table" or type(mon.species) ~= "string" then return end
+        if mon.isEgg or mon.species == "EGG" then return end
+        local definition = data and type(data.pokemon) == "table" and data.pokemon[mon.species]
+        if not (definition and isCustomSpecies(definition)) then return end
+        local record = type(data.growth_rates) == "table" and data.growth_rates[definition.growthRate]
+        if not (type(record) == "table" and type(record.expForLevel) == "function") then return end
+        local level = tonumber(mon.level)
+        if not level or level < 1 or level > 100 or level % 1 ~= 0 then return end
+        local field = (mon.experience ~= nil and "experience") or (mon.exp ~= nil and "exp") or nil
+        if not field then return end
+        local total = tonumber(mon[field]) or 0
+        local floor = math.max(0, math.floor(record.expForLevel(level) or 0))
+        if level == 100 then
+            if total == floor then return end
+        else
+            local nextFloor = math.max(0, math.floor(record.expForLevel(level + 1) or 0))
+            if total >= floor and total < nextFloor then return end
+        end
+        mon[field] = floor
+    end
+
     local function eachActiveSaveMon(save, fn)
         if type(save) ~= "table" or type(fn) ~= "function" then return end
         for index, mon in ipairs(save.party or {}) do
@@ -1773,6 +1824,7 @@ return function(mod, opts)
         eachActiveSaveMon(save, function(mon)
             stampOwnedMon(mon, pokemon, guardian.catalog)
             refreshFairyTypes(mon, pokemon)
+            settleExperience(mon, game.data)
         end)
         guardian.profile = currentProfile
         return {
@@ -3407,6 +3459,32 @@ return function(mod, opts)
     --              alone and the type survives (the registerShared rule)
     -- Matchups are NOT ours: without Modern Battles every FAIRY matchup is
     -- neutral (TypeChart.effectiveness defaults to 10 for an unknown row).
+    -- 0.10.2 (REQUESTS 2551): a species on Erratic or Fluctuating registers its curve first, the
+    -- way FAIRY is registered above: absent -> register; present -> carry an identical copy, so
+    -- this carrier can be rolled back alone and the curve survives. The engine reads the merged
+    -- growth_rates registry before its own rows (engine src/battle/gen2/Mon.lua growthFor,
+    -- src/pokemon/Growth.lua expForLevel), so the curve is live in both games.
+    local function ensureGrowthRegistered(providerMod, record)
+        local id = record.growthRate
+        local curve = type(id) == "string" and ES_GROWTH_CURVES[(id:gsub("^GROWTH_", ""))] or nil
+        if not curve then return true end
+        local content = providerMod.content
+        local rates = content and content.growth_rates
+        if not (type(rates) == "table" and type(rates.get) == "function"
+                and type(rates.register) == "function") then
+            return false, id .. " needs the growth_rates registry"
+        end
+        local existing = rates:get(id)
+        if existing ~= nil then
+            if type(rates.override) == "function" and type(existing.expForLevel) == "function" then
+                rates:override(id, { expForLevel = existing.expForLevel })
+            end
+            return true
+        end
+        rates:register(id, { expForLevel = curve })
+        return true
+    end
+
     local function ensureTypesRegistered(providerMod, record, generation)
         local needsFairy = false
         for _, typeId in ipairs(type(record.types) == "table" and record.types or {}) do
@@ -3519,6 +3597,7 @@ return function(mod, opts)
         local record = normalizeForRegistration(providerMod, report.definition,
             generation)
         assert(ensureTypesRegistered(providerMod, record, generation))
+        assert(ensureGrowthRegistered(providerMod, record))
         registry:register(record.id, record)
         assert(ensureEvolutionSupport(providerMod, record, generation))
         return record
@@ -3554,6 +3633,10 @@ return function(mod, opts)
         local typesOk, typesWhy = ensureTypesRegistered(providerMod, record, generation)
         if not typesOk then
             return nil, ("%s not registered: %s"):format(record.id, typesWhy)
+        end
+        local growthOk, growthWhy = ensureGrowthRegistered(providerMod, record)
+        if not growthOk then
+            return nil, ("%s not registered: %s"):format(record.id, growthWhy)
         end
         -- 0.8.2 (REQUESTS 131): the catalog's `cryBase` becomes an engine
         -- derived cry, { base = <vanilla cry> } (src/core/Sound.lua
