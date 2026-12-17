@@ -1,0 +1,32 @@
+-- REQUESTS 863 (developer-approved 2026-11-13; sheet exchange/outbox/quest-cleanup/33-pikablu-species.md).
+-- Picture: PIKACHU's own Crystal front, back and animation, read from the game's imported files at
+-- load (artFrom), recoloured by this palette; nothing of the game's art is copied. Stats, catch rate, EXP,
+-- growth and cry: PIKACHU's. Moves, machines and tutor moves: MARILL's. Type WATER. No eggs.
+return { {
+  artFrom = "PIKACHU",
+  baseExp = 82,
+  baseStats = {attack = 55, defense = 30, hp = 35, specialAttack = 50, specialDefense = 40, speed = 90},
+  catchRate = 190,
+  cryBase = "PIKACHU",
+  dexEntry = {heightFt = 1, heightIn = 4, kind = "RUMOR", text = "For years it was<NEXT>only a story told<NEXT>by children. Then,", text2 = "one was caught,<NEXT>and the story had<NEXT>to be true.", weightLbs = 13},
+  eggGroups = {"EGG_NONE", "EGG_NONE"},
+  eggMoves = {},
+  eggSteps = 10,
+  entry_key = "pokemon:pikablu:default:art:default",
+  evolutions = {{into = "RAIBLU", item = "WATER_STONE", method = "EVOLVE_ITEM"}},
+  genderRatio = 127,
+  growthRate = "GROWTH_MEDIUM_FAST",
+  iconFallback = "PIKACHU",
+  id = "PIKABLU",
+  items = {},
+  levelMoves = {{level = 1, move = "TACKLE"}, {level = 3, move = "DEFENSE_CURL"}, {level = 6, move = "TAIL_WHIP"}, {level = 10, move = "WATER_GUN"}, {level = 15, move = "ROLLOUT"}, {level = 21, move = "BUBBLEBEAM"}, {level = 28, move = "DOUBLE_EDGE"}, {level = 36, move = "RAIN_DANCE"}},
+  name = "PIKABLU",
+  anim = {tiles = 5, play = {{1, 7}, {254, 2}, {2, 7}, {3, 7}, {253, 2}, {2, 26}, {254, 2}, {0, 5}, {4, 5}, {253, 7}}, idle = {{254, 3}, {0, 5}, {5, 5}, {253, 1}, {254, 2}, {0, 5}, {4, 5}, {253, 5}}},
+  palette = {normal = {{88, 168, 248}, {214, 49, 0}}, shiny = {{72, 200, 168}, {214, 49, 0}}},
+  picSize = 5,
+  slug = "pikablu",
+  source = "approved-design",
+  tmhm = {"DYNAMICPUNCH", "HEADBUTT", "CURSE", "ROLLOUT", "TOXIC", "HIDDEN_POWER", "SNORE", "BLIZZARD", "ICY_WIND", "PROTECT", "RAIN_DANCE", "ENDURE", "FRUSTRATION", "IRON_TAIL", "RETURN", "MUD_SLAP", "DOUBLE_TEAM", "ICE_PUNCH", "SWAGGER", "SLEEP_TALK", "SWIFT", "DEFENSE_CURL", "REST", "ATTRACT", "SURF", "WHIRLPOOL", "WATERFALL"},
+  tutorMoves = {"ICE_BEAM"},
+  types = {"WATER"},
+} }

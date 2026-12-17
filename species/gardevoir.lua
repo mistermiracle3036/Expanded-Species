@@ -1,0 +1,30 @@
+-- Dex entry source: black.
+-- Level moves: scarlet-violet (PokeAPI), Crystal moves only; REQUESTS 2490.
+-- Dropped level moves absent from Crystal: DAZZLING_GLEAM, MYSTICAL_FIRE, MISTY_TERRAIN, DISARMING_VOICE, HEALING_WISH, HEAL_PULSE, DRAINING_KISS, LIFE_DEW, WISH, CALM_MIND, MOONBLAST
+return { {
+  baseExp = 233,
+  baseStats = {attack = 65, defense = 65, hp = 68, specialAttack = 125, specialDefense = 115, speed = 80},
+  catchRate = 45,
+  cryBase = "KADABRA",
+  dex = 282,
+  dexEntry = {heightFt = 5, heightIn = 3, kind = "EMBRACE", text = "To protect its<NEXT>Trainer, it will<NEXT>expend all its", text2 = "psychic power to<NEXT>create a small<NEXT>black hole.", weightLbs = 106.7},
+  eggGroups = {"EGG_HUMANSHAPE", "EGG_INDETERMINATE"},
+  eggGroupsRaw = 139,
+  eggMoves = {},
+  eggSteps = 20,
+  entry_key = "pokemon:gardevoir:default:art:default",
+  evolutions = {},
+  genderRatio = 127,
+  growthRate = "GROWTH_SLOW",
+  iconFallback = "ABRA",
+  id = "GARDEVOIR",
+  items = {},
+  levelMoves = {{level = 1, move = "GROWL"}, {level = 1, move = "CONFUSION"}, {level = 1, move = "DOUBLE_TEAM"}, {level = 1, move = "CHARM"}, {level = 9, move = "HYPNOSIS"}, {level = 15, move = "TELEPORT"}, {level = 18, move = "PSYBEAM"}, {level = 42, move = "PSYCHIC_M"}, {level = 56, move = "DREAM_EATER"}, {level = 63, move = "FUTURE_SIGHT"}},
+  name = "GARDEVOIR",
+  anim = {tiles = 7, play = {{1, 4}, {2, 8}, {254, 3}, {3, 10}, {4, 6}, {5, 8}, {6, 6}, {253, 3}, {1, 4}}, idle = {{7, 6}, {0, 6}, {7, 6}}},
+  palette = {normal = {{66, 189, 90}, {214, 16, 16}}, shiny = {{66, 165, 197}, {222, 107, 16}}},
+  slug = "gardevoir",
+  source = "official-stats",
+  tmhm = {"THIEF", "THUNDERBOLT", "THUNDERPUNCH", "THUNDER_WAVE", "FIRE_PUNCH", "SUNNY_DAY", "SHADOW_BALL", "ICE_PUNCH", "ICY_WIND", "HYPER_BEAM", "HIDDEN_POWER", "SNORE", "FRUSTRATION", "RETURN", "ATTRACT", "DOUBLE_TEAM", "HEAL_BELL", "PAIN_SPLIT", "PROTECT", "PSYCH_UP", "SAFEGUARD", "SLEEP_TALK", "SUBSTITUTE", "SWAGGER", "TOXIC", "DREAM_EATER", "PSYCHIC_M", "LIGHT_SCREEN", "REFLECT", "REST", "RAIN_DANCE", "ENDURE", "MEGA_KICK", "BODY_SLAM", "MEGA_PUNCH", "SWIFT", "FUTURE_SIGHT", "CHARM", "ENCORE"},
+  types = {"PSYCHIC_TYPE", "FAIRY"},
+} }

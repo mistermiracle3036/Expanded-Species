@@ -1,0 +1,30 @@
+-- Dex entry source: heartgold.
+-- Level moves: scarlet-violet (PokeAPI), Crystal moves only; REQUESTS 2490.
+-- Dropped level moves absent from Crystal: LEAFAGE, QUICK_GUARD, ASSURANCE, LEAF_BLADE, ENDEAVOR, LEAF_STORM
+return { {
+  baseExp = 142,
+  baseStats = {attack = 65, defense = 45, hp = 50, specialAttack = 85, specialDefense = 65, speed = 95},
+  catchRate = 45,
+  cryBase = "IVYSAUR",
+  dex = 253,
+  dexEntry = {heightFt = 2, heightIn = 11, kind = "WOOD GECKO", text = "It leaps from tree<NEXT>branch to tree<NEXT>branch quite", text2 = "swiftly. It shows<NEXT>astounding<NEXT>agility.", weightLbs = 47.6},
+  eggGroups = {"EGG_MONSTER", "EGG_DRAGON"},
+  eggGroupsRaw = 30,
+  eggMoves = {},
+  eggSteps = 20,
+  entry_key = "pokemon:grovyle:default:art:default",
+  evolutions = {{into = "SCEPTILE", level = 36, method = "EVOLVE_LEVEL"}},
+  genderRatio = 31,
+  growthRate = "GROWTH_MEDIUM_SLOW",
+  iconFallback = "TOTODILE",
+  id = "GROVYLE",
+  items = {},
+  levelMoves = {{level = 1, move = "POUND"}, {level = 1, move = "LEER"}, {level = 1, move = "QUICK_ATTACK"}, {level = 9, move = "MEGA_DRAIN"}, {level = 12, move = "DETECT"}, {level = 25, move = "GIGA_DRAIN"}, {level = 30, move = "SLAM"}, {level = 35, move = "DOUBLE_TEAM"}, {level = 45, move = "SCREECH"}},
+  name = "GROVYLE",
+  anim = {tiles = 7, play = {{1, 14}, {2, 14}, {1, 17}, {2, 10}, {3, 4}, {4, 6}, {2, 8}, {3, 4}, {4, 8}}, idle = {{5, 6}, {0, 6}, {5, 6}}},
+  palette = {normal = {{58, 165, 49}, {58, 99, 115}}, shiny = {{99, 214, 206}, {255, 49, 58}}},
+  slug = "grovyle",
+  source = "official-stats",
+  tmhm = {"THUNDERPUNCH", "ROCK_SMASH", "LOW_KICK", "SUNNY_DAY", "SOLARBEAM", "GIGA_DRAIN", "SYNTHESIS", "STRENGTH", "HIDDEN_POWER", "CUT", "SNORE", "FALSE_SWIPE", "FRUSTRATION", "RETURN", "ATTRACT", "DOUBLE_TEAM", "PROTECT", "SAFEGUARD", "SLEEP_TALK", "SUBSTITUTE", "SWAGGER", "SWORDS_DANCE", "TOXIC", "REST", "ROCK_SLIDE", "IRON_TAIL", "ENDURE", "MEGA_KICK", "BODY_SLAM", "MEGA_PUNCH", "SCREECH", "SWIFT", "AGILITY", "CRUNCH", "DIG"},
+  types = {"GRASS"},
+} }

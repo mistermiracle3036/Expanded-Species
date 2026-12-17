@@ -1,3 +1,26 @@
+## [0.11.0] — 2026-12-17
+
+**Updating from 0.6.6?** Everything in 0.7.0-0.10.3 below, plus:
+
+### Added
+
+- **Expanded Species now brings the added Pokemon itself.** Every family that a mod in the set
+  places, plus the evolutions and babies of Crystal's own Pokemon that came in later games, is
+  registered here once, with its art and its artists' credit. Other mods' copies stand aside.
+- **Crystal Pokemon can reach their later evolutions** the way they do in the newer games: by
+  level, by knowing a move, by friendship, by time of day, or with the right item once that item
+  is in the game. Ambipom, Farigiraf, Dudunsparce and Sylveon need a move that only the newer
+  learnsets (chosen at New Game) teach.
+- **Incense babies.** Azurill, Bonsly, Mime Jr., Happiny, Munchlax and Mantyke hatch from an egg
+  when a parent holds the matching incense, as in the games. Without it the egg is the middle
+  stage, as before. An egg already made is not changed.
+
+### Changed
+
+- **Togekiss and Mismagius are one Pokemon each now.** A save holding the older private copies
+  from Pokemon Ranch or Kanto Contests loads them as the shared Togekiss and Mismagius, with
+  everything else about them kept. Honchkrow follows when its art is chosen.
+
 ## [0.10.3] — 2026-12-12
 
 **Updating from 0.6.6?** Everything in 0.7.0-0.10.2 below, plus:

@@ -1,4 +1,4 @@
-local VERSION = "0.10.3"
+local VERSION = "0.11.0"
 local API_VERSION = 1
 local FIRST_CUSTOM_DEX = 252
 local BASE_ENCOUNTER_WEIGHT = 100
@@ -1827,6 +1827,61 @@ return function(mod, opts)
         return restored
     end
 
+    -- 0.11.0 (REQUESTS 2967; Credits & Art Checker ruling on row 2962): three species were registered
+    -- under private ids before the catalog had one identity for them. When the private id is no longer
+    -- registered and the catalog one is, a saved Pokemon of the private id becomes the catalog species,
+    -- everything else on it kept. It runs before the guardian would hold the Pokemon aside, and also on
+    -- Pokemon already held aside, which then come back in restoreAvailable. While the owner mod still
+    -- registers its private id, nothing is touched (its own quests may read that id).
+    local LEGACY_SPECIES = {
+        PR_TOGEKISS = "TOGEKISS",      -- Pokedex Research species_support.lua (row 2964)
+        KC_MISMAGIUS = "MISMAGIUS",    -- Kanto Contests dusk_species.lua (row 2963)
+        KC_HONCHKROW = "HONCHKROW",    -- Kanto Contests dusk_species.lua (row 2963)
+    }
+    local function renameLegacySpecies(save, pokemon, guardian)
+        local renamed = 0
+        local function target(species)
+            local to = LEGACY_SPECIES[species]
+            if to and pokemon[to] and not pokemon[species] then return to end
+            return nil
+        end
+        local function fix(mon)
+            local to = type(mon) == "table" and target(mon.species)
+            if not to then return end
+            mon.species = to
+            renamed = renamed + 1
+        end
+        eachActiveSaveMon(save, fix)
+        for _, entry in ipairs(guardian.missing or {}) do
+            if type(entry) == "table" and type(entry.mon) == "table" then
+                local to = target(entry.mon.species)
+                if to then
+                    entry.mon.species = to
+                    entry.species = to
+                    renamed = renamed + 1
+                end
+            end
+        end
+        local dex = type(save.pokedex) == "table" and save.pokedex or nil
+        if dex then
+            for from in pairs(LEGACY_SPECIES) do
+                local to = target(from)
+                if to then
+                    for _, key in ipairs({ "seen", "caught", "owned" }) do
+                        local flags = dex[key]
+                        if type(flags) == "table" and flags[from] then flags[to] = true end
+                    end
+                end
+            end
+        end
+        return renamed
+    end
+    API.renameLegacySpecies = function(save, game)
+        local pokemon = game and game.data and game.data.pokemon
+        if type(save) ~= "table" or type(pokemon) ~= "table" then return 0 end
+        return renameLegacySpecies(save, pokemon, saveGuardian(save))
+    end
+
     local function guardianPass(save, game)
         local pokemon = game and game.data and game.data.pokemon
         if type(save) ~= "table" or type(pokemon) ~= "table" then
@@ -1838,6 +1893,7 @@ return function(mod, opts)
         local currentProfile = contentProfile(pokemon)
         local compatibility = compareContentProfiles(guardian.profile, currentProfile)
         catalogLiveSpecies(guardian, pokemon)
+        renameLegacySpecies(save, pokemon, guardian)
         -- 0.8.9 (ChatGPT 0.8.6/0.8.8 medium): hide first, then restore. Restoring first saw a party
         -- still full of a member whose pack was just switched off, boxed the returning member and
         -- dropped its entry, and only then hid the other: five in the party, the returner in the
@@ -4904,6 +4960,126 @@ return function(mod, opts)
         API.embedded = true
         mod.log:info("Expanded Species runtime %s embedded in %s", VERSION, tostring(mod.id))
         return API
+    end
+
+    -- From here on: the installed Expanded Species only. An embedded copy has returned above.
+
+    -- 0.11.0 (REQUESTS 2967; developer 2026-12-17: "one species mod", "1) expanded species", "yes by
+    -- family"): Expanded Species registers every ACTIVE FAMILY from its own files. Active = the family of
+    -- every catalog species a Live mod places, plus the row 2956 evolutions and babies; the list is
+    -- species/active.lua, generated with the files by tools/sync_species.py. Gen 2 only.
+    -- A pack that still bundles one of these registers it too: identical catalog data is SHARED, not
+    -- refused (registerShared above). Expanded Species loads after every pack (priority 1000; engine
+    -- src/mods/Loader.lua:72, priority ascending), so where a pack's record already exists its icon shape
+    -- (icon / iconFallback / none) is taken as it is: those are the only fields the packs set differently
+    -- (Indigo main.lua ~2809, Quest Pack suite_species.lua 57-59, Airships main.lua 0.1.17), and
+    -- sameSpeciesData compares them.
+    local registeredHere = {}
+    API.activeSpecies = function() return copy(registeredHere) end
+    local function reportLoad(message)
+        local ok, Runtime = pcall(require, "src.mods.Runtime")
+        if ok and type(Runtime) == "table" and type(Runtime.reportError) == "function" then
+            pcall(Runtime.reportError, mod.id, message)
+        end
+    end
+    if activeGeneration() == 2 then
+        local rowsOk, rows = pcall(function()
+            return assert(load(assert(mod:read("species/active.lua")), "species/active.lua"))()
+        end)
+        if not rowsOk or type(rows) ~= "table" then
+            reportLoad("SPECIES LIST\n" .. tostring(rows))
+            rows = {}
+        end
+        local registry = mod.content and mod.content.pokemon
+        for _, row in ipairs(rows) do
+            local okRow, why = pcall(function()
+                local def = assert(load(assert(mod:read(row.file)), row.file)())[1]
+                -- A row with no art (artFrom: Pikablu, Raiblu) keeps the definition's own picture rule.
+                if row.front then def.spriteFront = mod.assets:path(row.front) end
+                if row.back then def.spriteBack = mod.assets:path(row.back) end
+                if type(def.anim) == "table" and row.anim then
+                    def.anim.sheet = mod.assets:path(row.anim)
+                end
+                local current = registry and registry:get(def.id)
+                if type(current) == "table" then
+                    if type(current.icon) == "table" then
+                        def.icon = copy(current.icon)
+                        if row.icon then def.icon.image = mod.assets:path(row.icon) end
+                    else
+                        def.icon = nil
+                    end
+                    def.iconFallback = current.iconFallback
+                elseif row.icon then
+                    def.icon = { image = mod.assets:path(row.icon), frames = 2, width = 16, height = 32 }
+                end
+                local rec, how = API.registerShared(mod, def)
+                if rec then registeredHere[def.id] = how
+                else reportLoad("SPECIES " .. tostring(row.id) .. "\n" .. tostring(how)) end
+            end)
+            if not okRow then reportLoad("SPECIES " .. tostring(row.id) .. "\n" .. tostring(why)) end
+        end
+
+        -- 0.11.0 (REQUESTS 2956, developer 2026-12-16: babies "1) Yes"): incense babies. The real rule is
+        -- pokefirered src/daycare.c AlterEggSpeciesWithIncenseItem (ported in engine
+        -- src/core/game3/breeding.lua:396), kept by the newer games for every incense baby: the egg is the
+        -- baby only when EITHER parent holds that baby's incense, and the incense is not used up; otherwise
+        -- the middle stage, as before. Crystal's GetPreEvolution walk (engine src/core/gen2/Breeding.lua
+        -- baseForm, ~421) reaches a registered baby on its own, so without this every Marill egg would hatch
+        -- Azurill. Installed here only (never by an embedded copy), once per load (stash-originals), and
+        -- inert for a baby that is not registered. Engine seam: Breeding.eggSpecies (Breeding.lua:435),
+        -- called only by makeEgg (Breeding.lua:580) when the Day-Care makes a new egg; an egg that exists
+        -- already keeps its species (Breeding.hatch builds from egg.species).
+        local INCENSE = {
+            AZURILL = { adult = "MARILL", item = "SEA_INCENSE" },
+            BONSLY = { adult = "SUDOWOODO", item = "ROCK_INCENSE" },
+            MIME_JR = { adult = "MR__MIME", item = "ODD_INCENSE" },
+            HAPPINY = { adult = "CHANSEY", item = "LUCK_INCENSE" },
+            MUNCHLAX = { adult = "SNORLAX", item = "FULL_INCENSE" },
+            MANTYKE = { adult = "MANTINE", item = "WAVE_INCENSE" },
+        }
+        local okB, Breeding = pcall(require, "src.core.gen2.Breeding")
+        if okB and type(Breeding) == "table" and type(Breeding.eggSpecies) == "function" then
+            Breeding._expandedSpeciesOriginals = Breeding._expandedSpeciesOriginals
+                or { eggSpecies = Breeding.eggSpecies }
+            local original = Breeding._expandedSpeciesOriginals.eggSpecies
+            local babyOf = {}
+            for baby, rule in pairs(INCENSE) do babyOf[rule.adult] = baby end
+            local function holds(mon, item) return type(mon) == "table" and mon.item == item end
+            Breeding.eggSpecies = function(data, mon1, mon2, rng, ...)
+                local species, slot = original(data, mon1, mon2, rng, ...)
+                local pokemon = type(data) == "table" and data.pokemon
+                if type(pokemon) ~= "table" then return species, slot end
+                local rule = INCENSE[species]
+                if rule and pokemon[rule.adult] then
+                    if not (holds(mon1, rule.item) or holds(mon2, rule.item)) then species = rule.adult end
+                    return species, slot
+                end
+                -- A baby whose own evolution is an item row elsewhere (Happiny's Oval Stone, Modern
+                -- Battles gap_items.lua) is not reached by the walk.
+                local baby = babyOf[species]
+                if baby and pokemon[baby] and (holds(mon1, INCENSE[baby].item)
+                    or holds(mon2, INCENSE[baby].item)) then
+                    species = baby
+                end
+                return species, slot
+            end
+        else
+            reportLoad("BREEDING\nno eggSpecies seam")
+        end
+    end
+
+    -- 0.11.0 (REQUESTS 2967): in-game artist credits, framework only. The species art shipped here is
+    -- credited to its artists on the shared CREDITS screen. lib/credits.lua is Credits Book's shared code
+    -- byte for byte; lib/credits_data.lua is GENERATED (exchange/credits_table.py --mod Expanded-Species);
+    -- neither is edited here. Same call as Indigo 1.1.89. A failure is reported, never fatal.
+    do
+        local okCredits, why = pcall(function()
+            local function module(path)
+                return assert(load(assert(mod:read(path)), "@" .. mod.id .. "/" .. path))()
+            end
+            module("lib/credits.lua").attach(mod, module("lib/credits_data.lua"))
+        end)
+        if not okCredits then reportLoad("CREDITS\n" .. tostring(why)) end
     end
 
     mod.log:info("Expanded Species %s loaded", VERSION)

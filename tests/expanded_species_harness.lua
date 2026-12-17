@@ -1364,6 +1364,60 @@ do
     showSpecies("TEST_PACK_BETA")
 end
 
+-- (G) REQUESTS 2967, 0.11.0: one Togekiss and one Mismagius. A save holding the old private
+-- copies (Pokedex Research PR_TOGEKISS, Kanto Contests KC_MISMAGIUS / KC_HONCHKROW) loads them
+-- as the shared species once the private id is gone and the shared one is registered, in the
+-- party, a box, the Day-Care and the held list, with every other field kept. A private id still
+-- registered is left alone (its owner mod's quests still use it), and a target not registered
+-- (Honchkrow, art undecided) leaves the old mon held as before.
+do
+    local function shared(id)
+        local def = {}
+        for k, v in pairs(pokemon.DITTO) do def[k] = v end
+        def.id, def.name = id, id
+        return def
+    end
+    pokemon.TOGEKISS, pokemon.MISMAGIUS = shared("TOGEKISS"), shared("MISMAGIUS")
+    local save = guardianSave({
+        party = { { species = "DITTO", level = 30 },
+            { species = "PR_TOGEKISS", level = 41, nickname = "TOGE", otId = 1234,
+              heldItem = "KINGS_ROCK", customField = "party-toge" } },
+        boxes = { { { species = "KC_MISMAGIUS", level = 33, customField = "box-mis" } } },
+        dayCare = { man = { mon = { species = "PR_TOGEKISS", level = 25, customField = "dc-toge" } },
+            lady = {} },
+        pokedex = { seen = { PR_TOGEKISS = true, KC_MISMAGIUS = true },
+            caught = { PR_TOGEKISS = true } },
+    }, {
+        { sequence = 1, species = "KC_MISMAGIUS", source = { kind = "party", index = 3 },
+          mon = { species = "KC_MISMAGIUS", level = 44, customField = "held-mis" } },
+        { sequence = 2, species = "KC_HONCHKROW", source = { kind = "party", index = 4 },
+          mon = { species = "KC_HONCHKROW", level = 45, customField = "held-honch" } },
+    })
+    loadPass(save)
+    expectEqual(save.party[2].species, "TOGEKISS", "rename: party PR_TOGEKISS becomes TOGEKISS")
+    expectEqual(save.party[2].nickname, "TOGE", "rename: nickname kept")
+    expectEqual(save.party[2].otId, 1234, "rename: trainer id kept")
+    expectEqual(save.party[2].heldItem, "KINGS_ROCK", "rename: held item kept")
+    expectEqual(save.party[2].level, 41, "rename: level kept")
+    expectEqual(save.party[2].customField, "party-toge", "rename: other fields kept")
+    expectEqual(save.boxes[1][1].species, "MISMAGIUS", "rename: box KC_MISMAGIUS becomes MISMAGIUS")
+    expectEqual(save.boxes[1][1].customField, "box-mis", "rename: box record kept")
+    expectEqual(save.dayCare.man.mon.species, "TOGEKISS", "rename: Day-Care mon renamed")
+    expectEqual(save.dayCare.man.mon.customField, "dc-toge", "rename: Day-Care record kept")
+    expectEqual(save.party[3] and save.party[3].species, "MISMAGIUS",
+        "rename: a held KC_MISMAGIUS comes back as MISMAGIUS in its own slot")
+    expectEqual(save.party[3] and save.party[3].customField, "held-mis", "rename: held record kept")
+    expectEqual(framework.exports.missingCount(), 1, "rename: only Honchkrow stays held")
+    expectEqual(save.pokedex.caught.TOGEKISS, true, "rename: Pokedex caught carries over")
+    expectEqual(save.pokedex.seen.MISMAGIUS, true, "rename: Pokedex seen carries over")
+    -- a private id still registered is never touched
+    pokemon.PR_TOGEKISS = shared("PR_TOGEKISS")
+    local kept = guardianSave({ party = { { species = "PR_TOGEKISS", level = 9 } } })
+    loadPass(kept)
+    expectEqual(kept.party[1].species, "PR_TOGEKISS", "rename: a registered private id is kept")
+    pokemon.PR_TOGEKISS, pokemon.TOGEKISS, pokemon.MISMAGIUS = nil, nil, nil
+end
+
 -- (F) REQUESTS 1383: the guardian visits every box the PC has (Bigger PC raises
 -- src.core.gen2.Boxes.NUM_BOXES); 0.8.8 stopped at 14.
 if arg and arg[1] then

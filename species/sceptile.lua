@@ -1,0 +1,30 @@
+-- Dex entry source: heartgold.
+-- Level moves: scarlet-violet (PokeAPI), Crystal moves only; REQUESTS 2490.
+-- Dropped level moves absent from Crystal: LEAF_BLADE, LEAFAGE, QUICK_GUARD, ASSURANCE, ENDEAVOR, LEAF_STORM
+return { {
+  baseExp = 239,
+  baseStats = {attack = 85, defense = 65, hp = 70, specialAttack = 105, specialDefense = 85, speed = 120},
+  catchRate = 45,
+  cryBase = "IVYSAUR",
+  dex = 254,
+  dexEntry = {heightFt = 5, heightIn = 7, kind = "FOREST", text = "It agilely leaps<NEXT>about the jungle<NEXT>and uses the sharp", text2 = "leaves on its arms<NEXT>to strike its<NEXT>prey.", weightLbs = 115.1},
+  eggGroups = {"EGG_MONSTER", "EGG_DRAGON"},
+  eggGroupsRaw = 30,
+  eggMoves = {},
+  eggSteps = 20,
+  entry_key = "pokemon:sceptile:default:art:default",
+  evolutions = {},
+  genderRatio = 31,
+  growthRate = "GROWTH_MEDIUM_SLOW",
+  iconFallback = "TOTODILE",
+  id = "SCEPTILE",
+  items = {},
+  levelMoves = {{level = 1, move = "POUND"}, {level = 1, move = "LEER"}, {level = 1, move = "QUICK_ATTACK"}, {level = 5, move = "MEGA_DRAIN"}, {level = 12, move = "DETECT"}, {level = 25, move = "GIGA_DRAIN"}, {level = 30, move = "SLAM"}, {level = 35, move = "DOUBLE_TEAM"}, {level = 42, move = "SCREECH"}},
+  name = "SCEPTILE",
+  anim = {tiles = 7, play = {{1, 6}, {2, 16}, {254, 5}, {3, 5}, {2, 5}, {253, 3}, {3, 5}, {4, 5}}, idle = {{5, 6}, {0, 6}, {5, 6}, {0, 6}, {5, 6}}},
+  palette = {normal = {{107, 197, 25}, {181, 33, 33}}, shiny = {{90, 181, 255}, {189, 107, 0}}},
+  slug = "sceptile",
+  source = "official-stats",
+  tmhm = {"OUTRAGE", "THUNDERPUNCH", "ROCK_SMASH", "LOW_KICK", "SUNNY_DAY", "SOLARBEAM", "GIGA_DRAIN", "SYNTHESIS", "EARTHQUAKE", "HYPER_BEAM", "STRENGTH", "HIDDEN_POWER", "CUT", "SNORE", "FALSE_SWIPE", "FRUSTRATION", "RETURN", "ATTRACT", "DOUBLE_TEAM", "PROTECT", "ROAR", "SAFEGUARD", "SLEEP_TALK", "SUBSTITUTE", "SWAGGER", "SWORDS_DANCE", "TOXIC", "REST", "ROCK_SLIDE", "IRON_TAIL", "ENDURE", "MEGA_KICK", "BODY_SLAM", "MEGA_PUNCH", "SCREECH", "SWIFT", "AGILITY", "CRUNCH", "DIG"},
+  types = {"GRASS"},
+} }
