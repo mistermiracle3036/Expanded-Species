@@ -6,8 +6,9 @@
 
 - **Wyrdeer.** Stantler learns Psyshield Bash at level 21 (with Modern Battles' newer learnsets) and
   becomes Wyrdeer once it has used that move 20 times, as in Legends: Arceus.
-- **Honchkrow, with its animated picture.** A Murkrow given a Dusk Stone becomes the shared Honchkrow, and
-  a save holding Kanto Contests' older Honchkrow loads it as the shared one, everything else kept.
+- **Honchkrow, with its animated picture.** Once Kanto Contests stops bringing its own older Honchkrow,
+  a Murkrow given a Dusk Stone becomes this one, and a save holding the older one loads it as this one,
+  everything else kept.
 
 ## [0.11.0] — 2026-12-17 (built, never published; its notes are part of 0.11.1)
 
