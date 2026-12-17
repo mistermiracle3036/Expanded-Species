@@ -5,4 +5,5 @@ tests/gift_box_harness.lua
 tests/fairy_type_harness.lua
 tests/evolution_conditions_harness.lua
 tests/growth_rates_harness.lua
-tools/
+tools/active_families.py
+tools/sync_species.py
