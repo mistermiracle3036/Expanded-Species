@@ -14,9 +14,12 @@ VANILLA = os.path.join(os.environ["APPDATA"], "pokemon-love2d", "crystal", "data
 # Row 2956 (developer 2026-12-16): the 21 ordinary evolutions + 6 babies, minus what waits on the developer.
 ROW_2956 = ["MAGNEZONE", "LICKILICKY", "RHYPERIOR", "TANGROWTH", "ELECTIVIRE", "MAGMORTAR", "YANMEGA", "LEAFEON",
             "GLACEON", "SYLVEON", "GLISCOR", "MAMOSWINE", "PORYGON_Z", "WEAVILE", "AMBIPOM", "FARIGIRAF",
-            "DUDUNSPARCE", "TOGEKISS", "MISMAGIUS", "AZURILL", "BONSLY", "MIME_JR", "HAPPINY", "MUNCHLAX", "MANTYKE"]
-# Held by the developer's open questions (row 2961 Wyrdeer's method, row 2962 Honchkrow's art).
-HELD = {"WYRDEER", "HONCHKROW"}
+            "DUDUNSPARCE", "TOGEKISS", "MISMAGIUS", "AZURILL", "BONSLY", "MIME_JR", "HAPPINY", "MUNCHLAX", "MANTYKE",
+            # Developer 2026-12-17: Wyrdeer "1) yes" (20 Psyshield Bash uses, row 2961); Honchkrow "2) animated art"
+            # (row 2962).
+            "WYRDEER", "HONCHKROW"]
+# Held by an open developer question. None open since 2026-12-17.
+HELD = set()
 
 
 def vanilla_edges():

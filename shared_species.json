@@ -336,6 +336,17 @@
       }
     },
     {
+      "entry_key": "pokemon:honchkrow:default:art:default",
+      "registry_id": "HONCHKROW",
+      "definition_sha256": "6f90716e13409246ca2a537a82e125a716f685c4b853164686c9fdb9663eeee1",
+      "credit": "Nuuk",
+      "assets": {
+        "front": "assets/species/honchkrow_front.png",
+        "back": "assets/species/honchkrow_back.png",
+        "anim": "assets/species/honchkrow_anim.png"
+      }
+    },
+    {
       "entry_key": "pokemon:hydreigon:default:art:default",
       "registry_id": "HYDREIGON",
       "definition_sha256": "ac162bb6a111154d2924cf83d51d0409696e253275a51a94424d5f2adf6e1bb1",
@@ -763,6 +774,17 @@
         "front": "assets/species/whiscash_front.png",
         "back": "assets/species/whiscash_back.png",
         "anim": "assets/species/whiscash_anim.png"
+      }
+    },
+    {
+      "entry_key": "pokemon:wyrdeer:default:art:default",
+      "registry_id": "WYRDEER",
+      "definition_sha256": "fd6ca81f61e13b58e85049d917ae26bc58ca0501d572167aab0822331072df94",
+      "credit": "Nuuk",
+      "assets": {
+        "front": "assets/species/wyrdeer_front.png",
+        "back": "assets/species/wyrdeer_back.png",
+        "anim": "assets/species/wyrdeer_anim.png"
       }
     },
     {

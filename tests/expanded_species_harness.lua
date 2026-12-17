@@ -1415,7 +1415,15 @@ do
     local kept = guardianSave({ party = { { species = "PR_TOGEKISS", level = 9 } } })
     loadPass(kept)
     expectEqual(kept.party[1].species, "PR_TOGEKISS", "rename: a registered private id is kept")
-    pokemon.PR_TOGEKISS, pokemon.TOGEKISS, pokemon.MISMAGIUS = nil, nil, nil
+    -- 0.11.1: Honchkrow's art chosen (developer 2026-12-17, "2) animated art"); once HONCHKROW is
+    -- registered the held KC_HONCHKROW comes back as HONCHKROW.
+    pokemon.HONCHKROW = shared("HONCHKROW")
+    loadPass(save)
+    local back
+    for _, mon in ipairs(save.party) do if mon.customField == "held-honch" then back = mon end end
+    expectEqual(back and back.species, "HONCHKROW", "rename: a held KC_HONCHKROW comes back as HONCHKROW")
+    expectEqual(framework.exports.missingCount(), 0, "rename: nothing held once Honchkrow is registered")
+    pokemon.PR_TOGEKISS, pokemon.TOGEKISS, pokemon.MISMAGIUS, pokemon.HONCHKROW = nil, nil, nil, nil
 end
 
 -- (F) REQUESTS 1383: the guardian visits every box the PC has (Bigger PC raises

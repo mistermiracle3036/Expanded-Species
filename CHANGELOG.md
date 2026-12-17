@@ -1,6 +1,15 @@
-## [0.11.0] — 2026-12-17
+## [0.11.1] — 2026-12-17
 
-**Updating from 0.6.6?** Everything in 0.7.0-0.10.3 below, plus:
+**Updating from 0.6.6?** Everything in 0.7.0-0.11.0 below, plus:
+
+### Added
+
+- **Wyrdeer.** Stantler learns Psyshield Bash at level 21 (with Modern Battles' newer learnsets) and
+  becomes Wyrdeer once it has used that move 20 times, as in Legends: Arceus.
+- **Honchkrow, with its animated picture.** A Murkrow given a Dusk Stone becomes the shared Honchkrow, and
+  a save holding Kanto Contests' older Honchkrow loads it as the shared one, everything else kept.
+
+## [0.11.0] — 2026-12-17 (built, never published; its notes are part of 0.11.1)
 
 ### Added
 
