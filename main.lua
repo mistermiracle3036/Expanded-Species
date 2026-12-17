@@ -4975,6 +4975,12 @@ return function(mod, opts)
     -- (Indigo main.lua ~2809, Quest Pack suite_species.lua 57-59, Airships main.lua 0.1.17), and
     -- sameSpeciesData compares them.
     local registeredHere = {}
+    -- No icon art in the catalog: the closest generic Crystal icon, the developer's own picks (2026-11-06,
+    -- "for party icons we use the generic ones anyway so just pick closest"), exactly as Johto Quest Pack
+    -- registers them (suite_species.lua NO_ICON). Expanded Species loads before the packs, so its record must
+    -- equal theirs or theirs is refused (game run 2026-12-17: JQP refused these five).
+    local ICON_FALLBACK = { SLAKOTH = "SNORLAX", ZIGZAGOON = "SENTRET", VIGOROTH = "TEDDIURSA",
+        SLAKING = "SNORLAX", LINOONE = "FURRET" }
     API.activeSpecies = function() return copy(registeredHere) end
     local function reportLoad(message)
         local ok, Runtime = pcall(require, "src.mods.Runtime")
@@ -5011,6 +5017,8 @@ return function(mod, opts)
                     def.iconFallback = current.iconFallback
                 elseif row.icon then
                     def.icon = { image = mod.assets:path(row.icon), frames = 2, width = 16, height = 32 }
+                else
+                    def.iconFallback = def.iconFallback or ICON_FALLBACK[def.id]
                 end
                 local rec, how = API.registerShared(mod, def)
                 if rec then registeredHere[def.id] = how
